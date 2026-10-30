@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bitlabs MenuCast</title>
+<style>html,body{margin:0;height:100%;background:#000;color:#d8fb74;font:32px Arial,Helvetica,sans-serif;display:flex;align-items:center;justify-content:center}</style></head>
+<body><div id="status">Starting MenuCast…</div>
+<script>
+// Change this to your deployed address, then repackage the app.
+var PLAYER_URL = 'https://bitlabs-menucast.vercel.app/player/';
+// The player itself is cached by its own service worker, so it also starts without internet after the first run.
+setTimeout(function () { location.replace(PLAYER_URL); }, 300);
+</script></body></html>

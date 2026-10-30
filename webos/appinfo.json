@@ -1,0 +1,14 @@
+{
+  "id": "com.bitlabs.menucast",
+  "version": "1.0.0",
+  "vendor": "Bitlabs",
+  "type": "web",
+  "main": "index.html",
+  "title": "Bitlabs MenuCast",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "resolution": "1920x1080",
+  "uiRevision": 2,
+  "disallowScrollingInMainWindow": true,
+  "transparent": false
+}

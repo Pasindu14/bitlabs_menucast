@@ -1,0 +1,610 @@
+/* GENERATED from player-src by tools/build-player.mjs. Do not edit. */
+import "./polyfills.js";
+import { isBusinessOpen } from "./schedule.js";
+const $ = (id) => document.getElementById(id);
+const MEDIA = "menucast-media-v1";
+const video = $("video"), image = $("image"), stage = $("stage"), main = $("main"), strip = $("strip"), track = $("track");
+let active = null, pending = null, previous = null, index = 0, current = null, timer = null, quietTimer = null;
+let syncing = false, transitioning = false, stopped = true, persistent = false, cachedCount = 0, lastError = "", db, cache, lastProgress = Date.now(), lastTime = -1, status = "Starting";
+let shellWaiting = 0, shellRegistration = null;
+let stripKey = null, stripToken = 0, stripAnim = null, stripTimer = null;
+let live = false, lastSync = 0, socket = null, socketTimer = null, socketRetry = 0, socketRef = 0, heartbeatTimer = null;
+let token = localStorage.getItem("menucast-screen-key") || "";
+const incoming = new URLSearchParams(location.hash.slice(1)).get("key");
+if (incoming) {
+  token = incoming;
+  localStorage.setItem("menucast-screen-key", token);
+  history.replaceState(null, "", location.pathname);
+}
+const mediaKey = (item) => `/player/media/${item.sha256}`;
+const auth = () => ({ Authorization: `Bearer ${token}` });
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("menucast-player", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("state");
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+function get(key) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("state");
+    const request = tx.objectStore("state").get(key);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+function put(key, value) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("state", "readwrite");
+    tx.objectStore("state").put(value, key);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+async function digest(buffer) {
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", buffer))).map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+function message(text) {
+  $("message").textContent = text;
+}
+function wake() {
+  document.body.classList.remove("quiet");
+  clearTimeout(quietTimer);
+  quietTimer = setTimeout(() => document.body.classList.add("quiet"), 5e3);
+}
+async function fullscreen() {
+  try {
+    const root = document.documentElement;
+    await (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+  } catch {
+    lastError = "Fullscreen requires a button press or browser support.";
+  }
+}
+$("fullscreen").onclick = fullscreen;
+$("details").onclick = () => {
+  $("diagnostics").hidden = false;
+  updateDetails();
+};
+$("closeDetails").onclick = () => {
+  $("diagnostics").hidden = true;
+  wake();
+};
+$("disconnect").onclick = async () => {
+  if (!confirm("Disconnect this screen and remove its downloaded content?")) return;
+  stop();
+  localStorage.removeItem("menucast-screen-key");
+  await put("playlists", null);
+  await put("tokenHash", null);
+  await caches.delete(MEDIA);
+  location.reload();
+};
+$("connect").onsubmit = (event) => {
+  event.preventDefault();
+  const value = $("token").value.trim();
+  if (!/^[a-f0-9]{64}$/.test(value)) {
+    message("Enter the 64-character screen key from your dashboard.");
+    return;
+  }
+  localStorage.setItem("menucast-screen-key", value);
+  location.reload();
+};
+["pointermove", "pointerdown", "keydown"].forEach((event) => window.addEventListener(event, wake));
+["pointerdown", "keydown"].forEach((event) => window.addEventListener(event, () => {
+  if (!stopped && (current == null ? void 0 : current.type) === "video" && video.paused) void video.play().then(() => {
+    clearTimeout(timer);
+    status = "Playing";
+    lastError = "";
+    $("startPlayback").hidden = true;
+  }).catch(() => {
+  });
+}));
+document.addEventListener("fullscreenchange", () => {
+  $("fullscreen").textContent = document.fullscreenElement ? "Fullscreen active" : "Enter fullscreen";
+});
+$("startPlayback").onclick = () => {
+  var _a;
+  video.muted = (_a = active == null ? void 0 : active.muted) != null ? _a : true;
+  void video.play().then(() => {
+    clearTimeout(timer);
+    status = "Playing";
+    lastError = "";
+    $("startPlayback").hidden = true;
+  }).catch(() => {
+  });
+};
+function stop() {
+  $("startPlayback").hidden = true;
+  stopStrip();
+  clearTimeout(timer);
+  timer = null;
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+  video.hidden = true;
+  image.hidden = true;
+  image.removeAttribute("src");
+  current = null;
+  stopped = true;
+}
+const SPEEDS = { slow: 40, medium: 80, fast: 140 };
+function mainItems(layout) {
+  return layout.type === "fullscreen" ? active.items : layout.type === "carousel" ? [] : active.items.filter((item) => item.type === "video");
+}
+function stopStrip() {
+  stripToken++;
+  stripKey = null;
+  clearTimeout(stripTimer);
+  stripAnim == null ? void 0 : stripAnim.cancel();
+  stripAnim = null;
+  track.replaceChildren();
+  strip.hidden = true;
+}
+function applyLayout(layout) {
+  document.body.dataset.layout = layout.type;
+  stage.style.setProperty("--split", `${layout.split || 65}%`);
+  main.hidden = layout.type === "carousel";
+  if (layout.type === "fullscreen") {
+    stopStrip();
+    return;
+  }
+  if (stripKey !== active.version) {
+    stopStrip();
+    stripKey = active.version;
+    void startStrip(layout, active.items.filter((item) => item.type === "image"));
+  }
+}
+async function startStrip(layout, images) {
+  const mine = stripToken;
+  if (!images.length) return;
+  const vertical = layout.type === "video-left" || layout.type === "video-right";
+  strip.className = layout.carousel === "slide" ? "slide" : vertical ? "vertical" : "horizontal";
+  strip.style.setProperty("--fit", active.fit);
+  strip.hidden = false;
+  const tile = (item) => {
+    const img = new Image();
+    img.alt = "";
+    img.decoding = "async";
+    img.src = mediaKey(item);
+    return img;
+  };
+  if (layout.carousel === "slide") {
+    const slide = tile(images[0]);
+    track.replaceChildren(slide);
+    let at = 0;
+    const show = () => {
+      if (mine !== stripToken) return;
+      const item = images[at++ % images.length];
+      track.style.opacity = 0;
+      stripTimer = setTimeout(() => {
+        if (mine !== stripToken) return;
+        slide.src = mediaKey(item);
+        track.style.opacity = 1;
+        stripTimer = setTimeout(show, item.duration * 1e3);
+      }, 350);
+    };
+    show();
+    return;
+  }
+  const group = () => images.map(tile);
+  track.replaceChildren(...group());
+  await Promise.all([...track.children].map((img) => img.decode().catch(() => {
+  })));
+  if (mine !== stripToken) return;
+  const size = vertical ? track.scrollHeight : track.scrollWidth, view = vertical ? strip.clientHeight : strip.clientWidth;
+  if (!size || !view) return;
+  for (let i = 0, copies = Math.ceil(view / size); i < copies; i++) track.append(...group());
+  const first = track.children[0], second = track.children[images.length];
+  const shift = vertical ? second.offsetTop - first.offsetTop : second.offsetLeft - first.offsetLeft;
+  if (shift <= 0) return;
+  const pixelsPerSecond = (SPEEDS[layout.speed] || SPEEDS.medium) * (Math.max(window.innerHeight, 360) / 1080);
+  stripAnim = track.animate([{ transform: "translate3d(0,0,0)" }, { transform: vertical ? `translate3d(0,${-shift}px,0)` : `translate3d(${-shift}px,0,0)` }], { duration: shift / pixelsPerSecond * 1e3, iterations: Infinity, easing: "linear" });
+}
+function watchShell(registration) {
+  shellRegistration = registration;
+  const check = () => {
+    if (registration.waiting && !shellWaiting) {
+      shellWaiting = Date.now();
+      if (performance.now() < 6e4) applyShell();
+    }
+  };
+  registration.addEventListener("updatefound", () => {
+    var _a;
+    return (_a = registration.installing) == null ? void 0 : _a.addEventListener("statechange", check);
+  });
+  check();
+}
+function applyShell() {
+  if (!shellWaiting || !(shellRegistration == null ? void 0 : shellRegistration.waiting)) return false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => location.reload(), { once: true });
+  shellRegistration.waiting.postMessage("skip-waiting");
+  shellWaiting = 0;
+  return true;
+}
+async function activate() {
+  if (!pending) return;
+  await put("playlists", { active: pending, previous: active });
+  previous = active;
+  active = pending;
+  pending = null;
+  index = 0;
+  await cleanup();
+}
+async function cleanup() {
+  const keep = new Set([...(active == null ? void 0 : active.items) || [], ...(previous == null ? void 0 : previous.items) || [], ...(pending == null ? void 0 : pending.items) || []].map(mediaKey));
+  for (const req of await cache.keys()) if (!keep.has(new URL(req.url).pathname)) await cache.delete(req);
+}
+async function next() {
+  if (transitioning) return;
+  transitioning = true;
+  try {
+    await advance();
+  } finally {
+    transitioning = false;
+  }
+}
+async function advance() {
+  clearTimeout(timer);
+  try {
+    await activate();
+  } catch (error) {
+    lastError = `Could not activate update: ${error.message}`;
+    pending = null;
+  }
+  if (!active || !isBusinessOpen(active.schedule)) {
+    evaluateSchedule();
+    return;
+  }
+  if (shellWaiting && Date.now() - shellWaiting > 6e5 && !active.schedule.enabled && applyShell()) return;
+  document.body.classList.remove("closed");
+  $("setup").hidden = true;
+  stopped = false;
+  if (!active.items.length) {
+    stop();
+    return;
+  }
+  const layout = active.layout || { type: "fullscreen" };
+  applyLayout(layout);
+  const list = mainItems(layout);
+  if (!list.length) {
+    clearTimeout(timer);
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    video.hidden = true;
+    image.hidden = true;
+    current = null;
+    status = "Playing";
+    timer = setTimeout(next, 15e3);
+    return;
+  }
+  const item = list[index++ % list.length];
+  current = item;
+  lastProgress = Date.now();
+  lastTime = -1;
+  image.style.objectFit = active.fit;
+  video.style.objectFit = active.fit;
+  video.muted = active.muted;
+  if (!await cache.match(mediaKey(item))) {
+    lastError = `Cached file missing: ${item.name}`;
+    status = "Cache incomplete";
+    timer = setTimeout(next, 5e3);
+    return;
+  }
+  if (item.type === "video") {
+    video.src = mediaKey(item);
+    video.hidden = false;
+    image.hidden = true;
+    image.removeAttribute("src");
+    const attempt = () => video.play().then(() => null, (error) => error);
+    let failure = await attempt();
+    if ((failure == null ? void 0 : failure.name) === "AbortError") {
+      await sleep(400);
+      failure = await attempt();
+    }
+    if ((failure == null ? void 0 : failure.name) === "NotAllowedError" && !video.muted) {
+      video.muted = true;
+      failure = await attempt();
+      if (!failure) lastError = "Playing without sound because the browser blocked audio. Press a key or click for sound.";
+    }
+    if (!failure) {
+      status = "Playing";
+      $("startPlayback").hidden = true;
+    } else {
+      lastError = failure.name === "NotAllowedError" ? "Playback needs permission. Press a remote key or click the screen." : failure.name === "NotSupportedError" ? "This browser cannot play the video format. Re-encode it as H.264 MP4 (npm run optimize)." : `Video could not start (${failure.name}).`;
+      status = "Playback blocked";
+      wake();
+      timer = setTimeout(next, 1e4);
+      if (failure.name === "NotAllowedError") {
+        $("startPlayback").hidden = false;
+        $("startPlayback").focus();
+      }
+    }
+  } else {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    video.hidden = true;
+    image.src = mediaKey(item);
+    image.hidden = false;
+    status = "Playing";
+    timer = setTimeout(next, item.duration * 1e3);
+    const following = list[index % list.length];
+    if ((following == null ? void 0 : following.type) === "image") {
+      const preload = new Image();
+      preload.src = mediaKey(following);
+    }
+  }
+}
+video.onended = () => {
+  void next();
+};
+video.onerror = () => {
+  if (!video.getAttribute("src") || stopped) return;
+  lastError = "Video format unsupported or playback failed.";
+  clearTimeout(timer);
+  timer = setTimeout(next, 3e3);
+};
+image.onerror = () => {
+  if (stopped) return;
+  lastError = "Image could not be displayed.";
+  clearTimeout(timer);
+  timer = setTimeout(next, 3e3);
+};
+function evaluateSchedule() {
+  if (!active) return;
+  let open;
+  try {
+    open = isBusinessOpen(active.schedule);
+  } catch {
+    lastError = "Schedule timezone is not supported on this device.";
+    open = false;
+  }
+  document.body.classList.toggle("closed", !open);
+  if (!open && shellWaiting && applyShell()) return;
+  if (!open) {
+    if (!stopped) stop();
+    $("setup").hidden = true;
+    status = "Outside business hours";
+  } else if (stopped) {
+    void next();
+  }
+}
+async function sync() {
+  if (syncing || !token || !navigator.onLine) return;
+  syncing = true;
+  lastSync = Date.now();
+  try {
+    const response = await fetch("/api/device/manifest", { headers: auth(), cache: "no-store", signal: AbortSignal.timeout(15e3) });
+    const manifest = await response.json();
+    if (!response.ok) throw new Error(manifest.error || "Cannot sync this screen.");
+    if (!Array.isArray(manifest.items) || !manifest.items.length) throw new Error("No media has been published.");
+    const missing = [];
+    for (const item of manifest.items) if (!await cache.match(mediaKey(item))) missing.push(item);
+    if ((active == null ? void 0 : active.version) === manifest.version && !missing.length) return;
+    const estimate = await navigator.storage.estimate();
+    const needed = missing.reduce((sum, item) => sum + item.size, 0);
+    if (estimate.quota && needed > estimate.quota - (estimate.usage || 0)) throw new Error("Not enough local storage. Current playlist is preserved.");
+    cachedCount = manifest.items.length - missing.length;
+    for (const item of missing) {
+      message(`Downloading ${cachedCount + 1} of ${manifest.items.length}: ${item.name}`);
+      const source = await fetch(`/api/device/media-url/${encodeURIComponent(item.id)}`, { headers: auth(), cache: "no-store", signal: AbortSignal.timeout(15e3) });
+      const location2 = await source.json();
+      if (!source.ok) throw new Error(location2.error || `Could not locate ${item.name}.`);
+      const file = await fetch(location2.url, { headers: location2.direct ? {} : auth(), cache: "no-store", signal: AbortSignal.timeout(6e5) });
+      if (!file.ok) throw new Error(`Could not download ${item.name}.`);
+      const buffer = await file.arrayBuffer();
+      if (buffer.byteLength !== item.size || await digest(buffer) !== item.sha256) throw new Error(`Verification failed for ${item.name}. Current playlist is preserved.`);
+      await cache.put(mediaKey(item), new Response(buffer, { headers: { "Content-Type": item.mime, "Content-Length": String(item.size), "Accept-Ranges": "bytes" } }));
+      cachedCount++;
+    }
+    pending = manifest;
+    lastError = "";
+    if (stopped || !active) {
+      await activate();
+      evaluateSchedule();
+    } else if (manifest.immediate || !isBusinessOpen(manifest.schedule)) {
+      stop();
+      await activate();
+      evaluateSchedule();
+    }
+  } catch (error) {
+    lastError = error.message;
+    if (!active) {
+      $("setup").hidden = false;
+      message(lastError);
+    }
+    await cleanup().catch(() => {
+    });
+  } finally {
+    syncing = false;
+    updateDetails();
+  }
+}
+function updateDetails() {
+  $("connection").textContent = `${navigator.onLine ? "Online" : "Offline"} · ${status}`;
+  $("diagnosticText").textContent = `Screen: ${(active == null ? void 0 : active.screenName) || "Not connected"}
+Playlist: ${(active == null ? void 0 : active.playlistName) || "None"}
+State: ${status}
+Media: ${cachedCount}/${(active == null ? void 0 : active.items.length) || 0} downloaded
+Storage: ${persistent ? "Persistent permission granted" : "Best effort; browser may clear data"}
+Last issue: ${lastError || "None"}
+Updates: ${live ? "live push connected" : "checked every 15 seconds"}`;
+}
+async function connectLive() {
+  if (socket) return;
+  clearTimeout(socketTimer);
+  live = false;
+  try {
+    const response = await fetch("/api/device/config", { headers: auth(), cache: "no-store", signal: AbortSignal.timeout(1e4) });
+    const { realtime } = await response.json();
+    if (!response.ok || !realtime) return;
+    socket = new WebSocket(`${realtime.url.replace(/^http/, "ws")}/realtime/v1/websocket?apikey=${encodeURIComponent(realtime.key)}&vsn=1.0.0`);
+    const send = (topic, event, payload) => {
+      if ((socket == null ? void 0 : socket.readyState) === 1) socket.send(JSON.stringify({ topic, event, payload, ref: String(++socketRef), join_ref: "1" }));
+    };
+    socket.onopen = () => {
+      send(`realtime:${realtime.topic}`, "phx_join", { config: { broadcast: { self: false, ack: false }, presence: { enabled: false }, private: false } });
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = setInterval(() => send("phoenix", "heartbeat", {}), 25e3);
+    };
+    socket.onmessage = (event) => {
+      var _a, _b;
+      let message2;
+      try {
+        message2 = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      if (message2.event === "phx_reply" && message2.topic === `realtime:${realtime.topic}`) {
+        live = ((_a = message2.payload) == null ? void 0 : _a.status) === "ok";
+        socketRetry = 0;
+      } else if (message2.event === "broadcast" && ((_b = message2.payload) == null ? void 0 : _b.event) === "sync") void sync();
+    };
+    socket.onclose = socket.onerror = () => {
+      live = false;
+      clearInterval(heartbeatTimer);
+      socket = null;
+      socketTimer = setTimeout(connectLive, Math.min(6e4, 2e3 * 2 ** Math.min(socketRetry++, 5)));
+    };
+  } catch {
+    socketTimer = setTimeout(connectLive, 3e4);
+  }
+}
+async function heartbeat() {
+  if (!active || !navigator.onLine) return;
+  try {
+    await fetch("/api/device/heartbeat", { method: "POST", headers: { ...auth(), "Content-Type": "application/json" }, body: JSON.stringify({ version: active.version, state: status, cached: cachedCount, total: active.items.length, persistent, error: lastError.slice(0, 300) }), signal: AbortSignal.timeout(1e4) });
+  } catch {
+  }
+}
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function startPairing() {
+  $("pairing").hidden = false;
+  $("setup").hidden = false;
+  while (!token) {
+    try {
+      const start = await fetch("/api/device/pair/start", { method: "POST", cache: "no-store", signal: AbortSignal.timeout(15e3) });
+      const info = await start.json();
+      if (!start.ok) throw new Error(info.error || "Pairing is unavailable");
+      $("pairCode").textContent = `${info.code.slice(0, 3)}-${info.code.slice(3)}`;
+      message("In your MenuCast dashboard, open Screens, choose Connect screen, and enter this code.");
+      for (const until = Date.now() + info.expiresIn * 1e3; Date.now() < until; ) {
+        await sleep(3e3);
+        try {
+          const poll = await fetch("/api/device/pair/poll", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: info.code, secret: info.secret }), cache: "no-store", signal: AbortSignal.timeout(15e3) });
+          const result = await poll.json();
+          if (!poll.ok) throw new Error(result.error || "Pairing check failed");
+          if (result.status === "paired") {
+            message("Connected. Downloading your menu…");
+            localStorage.setItem("menucast-screen-key", result.token);
+            location.reload();
+            return;
+          }
+          if (result.status === "expired") break;
+        } catch (error) {
+          message(`Waiting for the connection… (${error.message})`);
+        }
+      }
+    } catch (error) {
+      message(`Pairing is unavailable: ${error.message}. Retrying…`);
+      await sleep(1e4);
+    }
+  }
+}
+async function boot() {
+  if (location.pathname === "/player") {
+    location.replace("/player/");
+    return;
+  }
+  if (!window.isSecureContext || !("serviceWorker" in navigator) || !("caches" in window)) {
+    message("Offline playback needs HTTPS (or localhost) and a browser supporting service workers. Use a supported browser or a packaged webOS player.");
+    $("connect").hidden = true;
+    return;
+  }
+  try {
+    db = await openDB();
+    cache = await caches.open(MEDIA);
+    const registration = await navigator.serviceWorker.register("/player/sw.js", { scope: "/player/" });
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) await new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }));
+    watchShell(registration);
+    registration.update().catch(() => {
+    });
+    setInterval(() => registration.update().catch(() => {
+    }), 36e5);
+    persistent = navigator.storage.persist ? await navigator.storage.persist() : false;
+    if (!token) {
+      status = "Not connected";
+      updateDetails();
+      void startPairing();
+      return;
+    }
+    const tokenHash = await digest(new TextEncoder().encode(token));
+    if (await get("tokenHash") !== tokenHash) {
+      await put("playlists", null);
+      await caches.delete(MEDIA);
+      cache = await caches.open(MEDIA);
+      await put("tokenHash", tokenHash);
+    }
+    const stored = await get("playlists");
+    active = (stored == null ? void 0 : stored.active) || null;
+    previous = (stored == null ? void 0 : stored.previous) || null;
+    if (active) {
+      for (const item of active.items) if (await cache.match(mediaKey(item))) cachedCount++;
+      if (cachedCount === active.items.length) {
+        evaluateSchedule();
+      } else {
+        lastError = "Some local files are missing. Reconnect to repair the download.";
+        let fallbackReady = !!previous;
+        for (const item of (previous == null ? void 0 : previous.items) || []) if (!await cache.match(mediaKey(item))) fallbackReady = false;
+        if (fallbackReady) {
+          active = previous;
+          previous = null;
+          cachedCount = active.items.length;
+          await put("playlists", { active, previous: null });
+          evaluateSchedule();
+        } else {
+          message(lastError);
+          active = null;
+        }
+      }
+    }
+    await sync();
+    await heartbeat();
+    updateDetails();
+    wake();
+    setInterval(() => {
+      evaluateSchedule();
+      updateDetails();
+      if ((current == null ? void 0 : current.type) === "video" && !stopped && !video.paused) {
+        if (video.currentTime !== lastTime) {
+          lastTime = video.currentTime;
+          lastProgress = Date.now();
+        } else if (Date.now() - lastProgress > 3e4) {
+          lastError = "Stalled video skipped.";
+          void next();
+        }
+      }
+    }, 1e3);
+    setInterval(() => {
+      if (!live || Date.now() - lastSync > 6e4) void sync();
+    }, 15e3);
+    setInterval(heartbeat, 3e4);
+    void connectLive();
+    window.addEventListener("online", () => {
+      void sync();
+      void connectLive();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        evaluateSchedule();
+        void sync();
+      }
+    });
+  } catch (error) {
+    message(`Player could not start: ${error.message}`);
+  }
+}
+void boot();
