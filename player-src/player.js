@@ -113,6 +113,8 @@ async function advance() {
   if (!list.length) { clearTimeout(timer); video.pause(); video.removeAttribute('src'); video.load(); video.hidden = true; image.hidden = true; current = null; status = 'Playing'; timer = setTimeout(next, 15000); return; }
   const item = list[index++ % list.length]; current = item; lastProgress = Date.now(); lastTime = -1;
   image.style.objectFit = active.fit; video.style.objectFit = active.fit; video.muted = active.muted;
+  // A lone video repeats natively; reloading it every cycle leaves a visible pause.
+  video.loop = item.type === 'video' && list.length === 1;
   if (!await cache.match(mediaKey(item))) { lastError = `Cached file missing: ${item.name}`; status = 'Cache incomplete'; timer = setTimeout(next, 5000); return; }
   if (item.type === 'video') {
     video.hidden = false; image.hidden = true; image.removeAttribute('src');
@@ -285,7 +287,7 @@ async function boot() {
       }
     }
     await sync(); await heartbeat(); updateDetails(); wake();
-    setInterval(() => { evaluateSchedule(); updateDetails(); if (current?.type === 'video' && !stopped && !video.paused) { if (video.currentTime !== lastTime) { lastTime = video.currentTime; lastProgress = Date.now(); } else if (Date.now() - lastProgress > 30000) { lastError = 'Stalled video skipped.'; void next(); } } }, 1000);
+    setInterval(() => { evaluateSchedule(); updateDetails(); if (current?.type === 'video' && !stopped && !video.paused) { if (video.currentTime !== lastTime) { const wrapped = video.loop && video.currentTime < lastTime; lastTime = video.currentTime; lastProgress = Date.now(); if (wrapped && (pending || shellWaiting)) void next(); } else if (Date.now() - lastProgress > 30000) { lastError = 'Stalled video skipped.'; void next(); } } }, 1000);
     setInterval(() => { if (!live || Date.now() - lastSync > 60000) void sync(); }, 15000); setInterval(heartbeat, 30000); void connectLive();
     window.addEventListener('online', () => { void sync(); void connectLive(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { evaluateSchedule(); void sync(); } });

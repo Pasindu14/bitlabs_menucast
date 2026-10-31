@@ -286,6 +286,7 @@ async function advance() {
   image.style.objectFit = active.fit;
   video.style.objectFit = active.fit;
   video.muted = active.muted;
+  video.loop = item.type === "video" && list.length === 1;
   if (!await cache.match(mediaKey(item))) {
     lastError = `Cached file missing: ${item.name}`;
     status = "Cache incomplete";
@@ -626,8 +627,10 @@ async function boot() {
       updateDetails();
       if ((current == null ? void 0 : current.type) === "video" && !stopped && !video.paused) {
         if (video.currentTime !== lastTime) {
+          const wrapped = video.loop && video.currentTime < lastTime;
           lastTime = video.currentTime;
           lastProgress = Date.now();
+          if (wrapped && (pending || shellWaiting)) void next();
         } else if (Date.now() - lastProgress > 3e4) {
           lastError = "Stalled video skipped.";
           void next();
