@@ -115,13 +115,22 @@ async function advance() {
   image.style.objectFit = active.fit; video.style.objectFit = active.fit; video.muted = active.muted;
   if (!await cache.match(mediaKey(item))) { lastError = `Cached file missing: ${item.name}`; status = 'Cache incomplete'; timer = setTimeout(next, 5000); return; }
   if (item.type === 'video') {
-    video.src = mediaKey(item); video.hidden = false; image.hidden = true; image.removeAttribute('src');
-    // Tell the real cause apart: a blocked autoplay, an interrupted load, or a format this browser cannot decode.
-    const attempt = () => video.play().then(() => null, error => error);
-    let failure = await attempt();
-    if (failure?.name === 'AbortError') { await sleep(400); failure = await attempt(); }
-    if (failure?.name === 'NotAllowedError' && !video.muted) { video.muted = true; failure = await attempt(); if (!failure) lastError = 'Playing without sound because the browser blocked audio. Press a key or click for sound.'; }
-    if (!failure) { status = 'Playing'; $('startPlayback').hidden = true; }
+    video.hidden = false; image.hidden = true; image.removeAttribute('src');
+    // Some TV media players cannot read the cached file through the service worker (media error 4).
+    // Fall back to a blob copy, then to streaming the signed URL, and remember what worked on this device.
+    let failure = new Error('No playable source'); probing = true;
+    for (let m = Math.max(0, sourceModes.indexOf(sourceMode)); m < sourceModes.length; m++) {
+      try { video.src = await sourceFor(item, sourceModes[m]); } catch { continue; }
+      failure = await tryPlay();
+      if (!failure) { sourceMode = sourceModes[m]; break; }
+      if (failure.name !== 'NotSupportedError') break;
+    }
+    probing = false;
+    if (!failure) {
+      clearTimeout(timer); status = 'Playing'; $('startPlayback').hidden = true;
+      if (sourceMode === 'blob') lastError = 'Playing from a memory copy because this TV cannot read cached video directly.';
+      if (sourceMode === 'stream') lastError = 'Streaming video online because this TV cannot play cached video files. It needs internet.';
+    }
     else {
       lastError = failure.name === 'NotAllowedError' ? 'Playback needs permission. Press a remote key or click the screen.'
         : failure.name === 'NotSupportedError' ? unsupportedReason()
@@ -136,6 +145,25 @@ async function advance() {
     const following = list[index % list.length]; if (following?.type === 'image') { const preload = new Image(); preload.src = mediaKey(following); }
   }
 }
+const sourceModes = ['cache', 'blob', 'stream']; let sourceMode = 'cache', probing = false, blobUrl = '';
+async function sourceFor(item, mode) {
+  if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = ''; }
+  if (mode === 'blob') { const stored = await cache.match(mediaKey(item)); blobUrl = URL.createObjectURL(await stored.blob()); return blobUrl; }
+  if (mode === 'stream') {
+    const response = await fetch(`/api/device/media-url/${encodeURIComponent(item.id)}`, { headers: auth(), cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    const location = await response.json(); if (!response.ok || !location.direct) throw new Error('No direct stream');
+    return location.url;
+  }
+  return mediaKey(item);
+}
+// Tell the real cause apart: a blocked autoplay, an interrupted load, or a format this browser cannot decode.
+async function tryPlay() {
+  const attempt = () => video.play().then(() => null, error => error);
+  let failure = await attempt();
+  if (failure?.name === 'AbortError') { await sleep(400); failure = await attempt(); }
+  if (failure?.name === 'NotAllowedError' && !video.muted) { video.muted = true; failure = await attempt(); if (!failure) lastError = 'Playing without sound because the browser blocked audio. Press a key or click for sound.'; }
+  return failure;
+}
 // Separates "this device has no H.264 decoder" (typical of the webOS simulator) from "the stream failed to load".
 function unsupportedReason() {
   const code = video.error ? video.error.code : 0;
@@ -143,7 +171,7 @@ function unsupportedReason() {
   return decodes ? `Video stream could not be loaded (media error ${code}, H.264 supported).` : `This device cannot decode H.264 MP4 (media error ${code}). The webOS simulator cannot; try a real TV.`;
 }
 video.onended = () => { void next(); };
-video.onerror = () => { if (!video.getAttribute('src') || stopped) return; lastError = 'Video format unsupported or playback failed.'; clearTimeout(timer); timer = setTimeout(next, 3000); };
+video.onerror = () => { if (!video.getAttribute('src') || stopped || probing) return; lastError = 'Video format unsupported or playback failed.'; clearTimeout(timer); timer = setTimeout(next, 3000); };
 image.onerror = () => { if (stopped) return; lastError = 'Image could not be displayed.'; clearTimeout(timer); timer = setTimeout(next, 3000); };
 function evaluateSchedule() {
   if (!active) return;
