@@ -51,6 +51,7 @@ summary:focus {
   flex: 1;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
 }
 #main img,
 #main video {
@@ -62,6 +63,14 @@ summary:focus {
   right: 0;
   bottom: 0;
   left: 0;
+}
+#main video {
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  top: -4px;
+  left: -4px;
+  right: auto;
+  bottom: auto;
 }
 body[data-layout=video-top] #stage {
   flex-direction: column;
