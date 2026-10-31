@@ -124,7 +124,7 @@ async function advance() {
     if (!failure) { status = 'Playing'; $('startPlayback').hidden = true; }
     else {
       lastError = failure.name === 'NotAllowedError' ? 'Playback needs permission. Press a remote key or click the screen.'
-        : failure.name === 'NotSupportedError' ? 'This browser cannot play the video format. Re-encode it as H.264 MP4 (npm run optimize).'
+        : failure.name === 'NotSupportedError' ? unsupportedReason()
         : `Video could not start (${failure.name}).`;
       status = 'Playback blocked'; wake(); timer = setTimeout(next, 10000);
       if (failure.name === 'NotAllowedError') { $('startPlayback').hidden = false; $('startPlayback').focus(); }
@@ -135,6 +135,12 @@ async function advance() {
     timer = setTimeout(next, item.duration * 1000);
     const following = list[index % list.length]; if (following?.type === 'image') { const preload = new Image(); preload.src = mediaKey(following); }
   }
+}
+// Separates "this device has no H.264 decoder" (typical of the webOS simulator) from "the stream failed to load".
+function unsupportedReason() {
+  const code = video.error ? video.error.code : 0;
+  const decodes = video.canPlayType('video/mp4; codecs="avc1.4d4028, mp4a.40.2"');
+  return decodes ? `Video stream could not be loaded (media error ${code}, H.264 supported).` : `This device cannot decode H.264 MP4 (media error ${code}). The webOS simulator cannot; try a real TV.`;
 }
 video.onended = () => { void next(); };
 video.onerror = () => { if (!video.getAttribute('src') || stopped) return; lastError = 'Video format unsupported or playback failed.'; clearTimeout(timer); timer = setTimeout(next, 3000); };
