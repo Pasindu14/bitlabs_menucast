@@ -299,17 +299,23 @@ async function advance() {
     image.removeAttribute("src");
     let failure = new Error("No playable source");
     probing = true;
-    for (let m = Math.max(0, sourceModes.indexOf(sourceMode)); m < sourceModes.length; m++) {
+    const trail = [], failed = [];
+    for (const mode of playOrder()) {
       try {
-        video.src = await sourceFor(item, sourceModes[m]);
-      } catch {
+        video.src = await sourceFor(item, mode);
+      } catch (error) {
+        trail.push(`${mode}: ${error.message}`);
+        failed.push(mode);
         continue;
       }
-      failure = await tryPlay();
+      failure = mode === "mse" ? await Promise.race([tryPlay(), msePatience()]) : await tryPlay();
       if (!failure) {
-        sourceMode = sourceModes[m];
+        sourceMode = mode;
+        failed.forEach(markBad);
         break;
       }
+      trail.push(`${mode}: ${failure.name} ${video.error ? `code ${video.error.code} ${(video.error.message || "").slice(0, 50)}` : ""}`.trim());
+      failed.push(mode);
       if (failure.name !== "NotSupportedError") break;
     }
     probing = false;
@@ -317,10 +323,9 @@ async function advance() {
       clearTimeout(timer);
       status = "Playing";
       $("startPlayback").hidden = true;
-      if (sourceMode === "blob") lastError = "Playing from a memory copy because this TV cannot read cached video directly.";
-      if (sourceMode === "stream") lastError = "Streaming video online because this TV cannot play cached video files. It needs internet.";
+      if (sourceMode !== "cache") lastError = `Playing via ${{ blob: "memory copy", mse: "media source", stream: "ONLINE stream (needs internet)" }[sourceMode]}. Tried: ${trail.join("; ")}`.slice(0, 290);
     } else {
-      lastError = failure.name === "NotAllowedError" ? "Playback needs permission. Press a remote key or click the screen." : failure.name === "NotSupportedError" ? unsupportedReason() : `Video could not start (${failure.name}).`;
+      lastError = (failure.name === "NotAllowedError" ? "Playback needs permission. Press a remote key or click the screen." : failure.name === "NotSupportedError" ? unsupportedReason() : `Video could not start (${failure.name}).`) + ` Tried: ${trail.join("; ")}`;
       status = "Playback blocked";
       wake();
       timer = setTimeout(next, 1e4);
@@ -345,13 +350,114 @@ async function advance() {
     }
   }
 }
-const sourceModes = ["cache", "blob", "stream"];
+const sourceModes = ["cache", "blob", "mse", "stream"];
 let sourceMode = "cache", probing = false, blobUrl = "";
+const BAD_KEY = "menucast-bad-modes-1", BAD_FOR = 24 * 3600 * 1e3;
+function badModes() {
+  try {
+    return JSON.parse(localStorage.getItem(BAD_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+function markBad(mode) {
+  if (mode === "stream") return;
+  const bad = badModes();
+  bad[mode] = Date.now();
+  try {
+    localStorage.setItem(BAD_KEY, JSON.stringify(bad));
+  } catch {
+  }
+}
+function playOrder() {
+  const forced = new URLSearchParams(location.search).get("mode");
+  if (sourceModes.indexOf(forced) >= 0) return [forced];
+  const bad = badModes();
+  return sourceModes.filter((mode) => mode === "stream" || !(bad[mode] && Date.now() - bad[mode] < BAD_FOR));
+}
+const msePatience = () => new Promise((resolve) => setTimeout(() => {
+  const error = new Error("Media Source did not start");
+  error.name = "NotSupportedError";
+  resolve(error);
+}, 15e3));
+function loadMp4box() {
+  return window.MP4Box ? Promise.resolve() : new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "/player/mp4box.js";
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("mp4box unavailable"));
+    document.head.appendChild(script);
+  });
+}
+function feedMse(ms, data) {
+  return new Promise((resolve, reject) => {
+    const file = MP4Box.createFile(), tracks = {};
+    const settled = () => Object.keys(tracks).every((id) => tracks[id].done && !tracks[id].queue.length && !tracks[id].sb.updating);
+    const pump = (track2) => {
+      if (ms.readyState !== "open") return;
+      if (!track2.sb.updating && track2.queue.length) track2.sb.appendBuffer(track2.queue.shift());
+      else if (!track2.queue.length && settled()) {
+        ms.endOfStream();
+        resolve();
+      }
+    };
+    file.onError = (error) => reject(new Error(`mp4 parse ${error}`));
+    file.onReady = (info) => {
+      if (info.duration) ms.duration = info.duration / info.timescale;
+      for (const t of info.tracks) {
+        if (!t.video && !t.audio) continue;
+        const mime = `${t.video ? "video" : "audio"}/mp4; codecs="${t.codec}"`;
+        if (!MediaSource.isTypeSupported(mime)) {
+          reject(new Error(`unsupported ${mime}`));
+          return;
+        }
+        const track2 = { sb: ms.addSourceBuffer(mime), queue: [], done: false };
+        tracks[t.id] = track2;
+        track2.sb.addEventListener("updateend", () => pump(track2));
+        track2.sb.addEventListener("error", () => reject(new Error("source buffer error")));
+        file.setSegmentOptions(t.id, track2, { nbSamples: 200 });
+      }
+      for (const init of file.initializeSegmentation()) {
+        tracks[init.id].queue.push(init.buffer);
+        pump(tracks[init.id]);
+      }
+      file.start();
+    };
+    file.onSegment = (id, track2, buffer) => {
+      track2.queue.push(buffer);
+      pump(track2);
+    };
+    data.fileStart = 0;
+    file.appendBuffer(data);
+    file.flush();
+    for (const id of Object.keys(tracks)) {
+      tracks[id].done = true;
+      pump(tracks[id]);
+    }
+  });
+}
+async function mseSource(item) {
+  if (!window.MediaSource) throw new Error("no MediaSource");
+  await loadMp4box();
+  const data = await (await cache.match(mediaKey(item))).arrayBuffer();
+  const ms = new MediaSource();
+  blobUrl = URL.createObjectURL(ms);
+  ms.addEventListener("sourceopen", () => {
+    feedMse(ms, data).catch(() => {
+      try {
+        ms.endOfStream("decode");
+      } catch {
+      }
+    });
+  }, { once: true });
+  return blobUrl;
+}
 async function sourceFor(item, mode) {
   if (blobUrl) {
     URL.revokeObjectURL(blobUrl);
     blobUrl = "";
   }
+  if (mode === "mse") return mseSource(item);
   if (mode === "blob") {
     const stored = await cache.match(mediaKey(item));
     blobUrl = URL.createObjectURL(await stored.blob());
