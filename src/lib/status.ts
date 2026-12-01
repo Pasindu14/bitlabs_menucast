@@ -26,6 +26,19 @@ export function isSynced(screen: Screen, status?: ScreenStatus) {
   return !!status && !!screen.manifest && status.version === screen.manifest.version && status.total > 0 && status.cached === status.total;
 }
 
+/** `ok` is information, `warning` works but needs a look, `error` is a real problem. */
+export type ScreenNote = { tone: 'ok' | 'warning' | 'error'; text: string };
+// The TV reports technical notes in the same field as its errors. These are the ones where the menu is still playing.
+const PLAYING_NOTES: [RegExp, ScreenNote][] = [
+  [/^Playing via (media source|memory copy)/, { tone: 'ok', text: 'Playing the downloaded video. It keeps playing without internet.' }],
+  [/^Playing via ONLINE stream/, { tone: 'warning', text: 'Streaming the video from the internet. It stops if the connection drops.' }],
+  [/^Playing without sound/, { tone: 'warning', text: 'Playing without sound: the TV browser blocked audio.' }],
+];
+export function screenNote(report?: string): ScreenNote | undefined {
+  if (!report) return;
+  return PLAYING_NOTES.find(([pattern]) => pattern.test(report))?.[1] || { tone: 'error', text: report };
+}
+
 /** `waiting`: never reported. `updating`: online but not yet showing the newest content. */
 export type ScreenHealth = 'waiting' | 'offline' | 'updating' | 'live';
 export function screenHealth(screen: Screen, status?: ScreenStatus, now = Date.now()): ScreenHealth {

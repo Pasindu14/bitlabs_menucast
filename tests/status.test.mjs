@@ -8,12 +8,24 @@ const output = (await build({
   stdin: { contents: "export * from './src/lib/status';", resolveDir: fileURLToPath(new URL('../', import.meta.url)), loader: 'ts' },
   bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent',
 })).outputFiles[0].text;
-const { playlistState, screenHealth, isSynced, timeAgo, todayIn, uploadProblem, mimeOf, setupSteps, mediaRemovalBlock, playlistRemovalBlock, MAX_FILE_BYTES } = await import(`data:text/javascript,${encodeURIComponent(output)}`);
+const { playlistState, screenHealth, isSynced, timeAgo, todayIn, uploadProblem, mimeOf, setupSteps, mediaRemovalBlock, playlistRemovalBlock, screenNote, MAX_FILE_BYTES } = await import(`data:text/javascript,${encodeURIComponent(output)}`);
 
 const NOW = Date.parse('2026-12-01T10:00:00Z');
 const seen = minutes => new Date(NOW - minutes * 60000).toISOString();
 const screen = { id: 's', name: 'Counter', playlistId: 'p', manifest: { version: 'v2', items: [{ id: 'photo' }] } };
 const report = (changes = {}) => ({ id: 's', lastSeen: seen(0), version: 'v2', cached: 1, total: 1, ...changes });
+
+test('notes from a TV that is still playing are not shown as errors', () => {
+  assert.equal(screenNote(undefined), undefined);
+  assert.equal(screenNote(''), undefined);
+  for (const report of ['Playing via media source. Tried: ', 'Playing via memory copy. Tried: cache: NotSupportedError code 4']) {
+    assert.equal(screenNote(report).tone, 'ok');
+    assert.match(screenNote(report).text, /downloaded video/);
+  }
+  assert.equal(screenNote('Playing via ONLINE stream (needs internet). Tried: cache: x').tone, 'warning');
+  assert.equal(screenNote('Playing without sound because the browser blocked audio. Press a key or click for sound.').tone, 'warning');
+  for (const report of ['Failed to fetch', 'Cached file missing: menu', 'Video could not start (Error). Tried: stream']) assert.deepEqual(screenNote(report), { tone: 'error', text: report });
+});
 
 test('a playlist is live only while its published copy is the latest edit', () => {
   assert.equal(playlistState({ updatedAt: 'a' }), 'draft');

@@ -1,10 +1,10 @@
 'use client';
-import { CheckCheck, CloudDownload, Loader2, Monitor, MoreHorizontal, Plus, TriangleAlert } from 'lucide-react';
+import { CheckCheck, CloudDownload, Info, Loader2, Monitor, MoreHorizontal, Plus, TriangleAlert } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { screenHealth, timeAgo, type ScreenHealth } from '@/lib/status';
+import { screenHealth, screenNote, timeAgo, type ScreenHealth, type ScreenNote } from '@/lib/status';
 import { type Screen, type ScreenStatus } from '@/lib/types';
 import { cn } from 'cn';
 
@@ -32,8 +32,14 @@ function Health({ screen, status }: { screen: Screen; status?: ScreenStatus }) {
   </div>;
 }
 
+const NOTE_STYLES: Record<ScreenNote['tone'], string> = {
+  ok: 'bg-emerald-50 text-emerald-800',
+  warning: 'bg-amber-50 text-amber-800',
+  error: 'bg-destructive/5 text-destructive',
+};
+
 function Content({ screen, status }: { screen: Screen; status?: ScreenStatus }) {
-  const health = screenHealth(screen, status);
+  const health = screenHealth(screen, status); const note = screenNote(status?.error);
   const total = status?.total || screen.manifest?.items.length || 0;
   const text = health === 'waiting' ? 'Waiting for the TV'
     : health === 'live' ? `${status!.cached} of ${total} files ready`
@@ -44,8 +50,8 @@ function Content({ screen, status }: { screen: Screen; status?: ScreenStatus }) 
     <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
       {health === 'live' ? <CheckCheck className="size-3.5 text-emerald-600"/> : <CloudDownload className="size-3.5"/>}{text}
     </div>
-    {status?.error && <p className="mt-1.5 flex max-w-sm items-start gap-1.5 whitespace-normal break-words rounded-md bg-destructive/5 px-2 py-1.5 text-xs leading-snug text-destructive">
-      <TriangleAlert className="mt-px size-3 shrink-0"/><span>{status.error}</span>
+    {note && <p title={status?.error} className={`mt-1.5 flex max-w-sm items-start gap-1.5 whitespace-normal break-words rounded-md px-2 py-1.5 text-xs leading-snug ${NOTE_STYLES[note.tone]}`}>
+      {note.tone === 'ok' ? <Info className="mt-px size-3 shrink-0"/> : <TriangleAlert className="mt-px size-3 shrink-0"/>}<span>{note.text}</span>
     </p>}
   </div>;
 }
