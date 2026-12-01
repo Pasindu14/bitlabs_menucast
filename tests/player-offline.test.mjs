@@ -239,6 +239,25 @@ test('the start-up check explains a stuck or unsupported player and stays quiet 
   assert.doesNotMatch(script, /=>|\bconst\b|\blet\b|`/, 'must run on old browsers');
 });
 
+test('a decode error moves on to the next way of playing the video', async () => {
+  const clip = media('clip', 'video');
+  const tv = await boot({ stored: { active: manifest('v1', [clip]), previous: null }, files: [clip] });
+  const video = tv.$('video'), tried = [];
+  // Seen on a Samsung TV: the cached file fails with an AbortError and media error 3.
+  video.play = function () {
+    tried.push(this.src);
+    const direct = this.src === key(clip);
+    this.error = direct ? { code: 3, message: '' } : null;
+    return direct ? Promise.reject(Object.assign(new Error(), { name: 'AbortError' })) : Promise.resolve();
+  };
+  const step = tv.player.advance();
+  for (let i = 0; i < 4; i++) { await settle(); await tv.play(400); }
+  await step;
+  assert.equal(tv.player.state().status, 'Playing');
+  assert.match(tried.at(-1), /^blob:/);
+  assert.match(tv.player.state().lastError, /memory copy/);
+});
+
 test('video modes flagged as unusable are still tried after streaming', async () => {
   const now = Date.now();
   const tv = await boot({ stored: null, local: { 'menucast-bad-modes-1': JSON.stringify({ cache: now, blob: now, mse: now }) } });

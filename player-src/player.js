@@ -291,7 +291,9 @@ async function advance() {
       if (mine !== epoch) return abandon();
       if (!failure) { sourceMode = mode; markGood(mode); failed.forEach(markBad); break; }
       trail.push(`${mode}: ${failure.name} ${video.error ? `code ${video.error.code} ${(video.error.message || '').slice(0, 50)}` : ''}`.trim()); failed.push(mode);
-      if (failure.name !== 'NotSupportedError') break;
+      // A media error (unsupported format, failed decode) can be specific to this way of loading the file, so try the next.
+      // Anything else, such as blocked autoplay, would fail the same way every time.
+      if (failure.name !== 'NotSupportedError' && !video.error) break;
     }
     probing = false;
     if (!failure) {

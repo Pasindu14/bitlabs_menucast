@@ -535,7 +535,7 @@ async function advance() {
       }
       trail.push(`${mode}: ${failure.name} ${video.error ? `code ${video.error.code} ${(video.error.message || "").slice(0, 50)}` : ""}`.trim());
       failed.push(mode);
-      if (failure.name !== "NotSupportedError") break;
+      if (failure.name !== "NotSupportedError" && !video.error) break;
     }
     probing = false;
     if (!failure) {
