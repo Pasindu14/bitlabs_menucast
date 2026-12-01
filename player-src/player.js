@@ -529,6 +529,24 @@ async function countCached(playlist) {
   for (const item of playlist.items) if (await cache.match(mediaKey(item))) count++;
   return count;
 }
+// Cached media is only served to a page the worker controls. A forced reload (Ctrl+F5) leaves the page without
+// one and no event follows by itself, so the player asks, and reloads normally if nothing answers.
+function takeControl(registration) {
+  const worker = navigator.serviceWorker, RELOADED = 'menucast-control-reload';
+  return new Promise(resolve => {
+    const taken = () => { clearTimeout(giveUp); sessionStorage.removeItem(RELOADED); resolve(); };
+    let giveUp;
+    if (worker.controller) { taken(); return; }
+    giveUp = setTimeout(() => {
+      if (!sessionStorage.getItem(RELOADED)) { sessionStorage.setItem(RELOADED, '1'); location.reload(); return; }
+      // A second failure in a row: keep trying, slowly, so the screen can still recover unattended.
+      message('Restarting the player in a minute…');
+      setTimeout(() => location.reload(), 60000);
+    }, 5000);
+    worker.addEventListener('controllerchange', taken, { once: true });
+    if (registration.active) registration.active.postMessage('claim');
+  });
+}
 async function boot() {
   if (location.pathname === '/player') { location.replace('/player/'); return; }
   // Nothing to disconnect until this screen has a key.
@@ -537,8 +555,7 @@ async function boot() {
   try {
     db = await openDB(); cache = await caches.open(MEDIA);
     const registration = await navigator.serviceWorker.register('/player/sw.js', { scope: '/player/' });
-    await navigator.serviceWorker.ready;
-    if (!navigator.serviceWorker.controller) await new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
+    await takeControl(await navigator.serviceWorker.ready);
     navigator.serviceWorker.register('/player-alias-sw.js', { scope: '/player' }).catch(() => {});
     // New shell versions wait until the player closes; never interrupt active playback.
     watchShell(registration); registration.update().catch(() => {});

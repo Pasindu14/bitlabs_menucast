@@ -28,8 +28,15 @@ const offline = async () => { throw new TypeError('Failed to fetch'); };
 const reply = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
 
 /** `stored` is what a previous run left on the TV. */
-async function boot({ stored, files = [], token = OLD, hash = '', fetch = offline, local = {} } = {}) {
-  const elements = new Map(), timers = [], intervals = [], registrations = [];
+async function boot({ stored, files = [], token = OLD, hash = '', fetch = offline, local = {}, controlled = true, answersClaim = true, session = new Map() } = {}) {
+  const elements = new Map(), timers = [], intervals = [], registrations = [], workerListeners = [];
+  // After Ctrl+F5 the page has no controller until the active worker is asked to claim it.
+  const worker = {
+    controller: controlled ? {} : null,
+    addEventListener: (type, fn) => { if (type === 'controllerchange') workerListeners.push(fn); },
+    ready: Promise.resolve({ active: { postMessage: text => { if (text !== 'claim' || !answersClaim) return; worker.controller = {}; setImmediate(() => workerListeners.splice(0).forEach(fn => fn())); } } }),
+    register: async (url, options) => { registrations.push({ url, scope: options.scope }); return { addEventListener() {}, update: async () => {} }; },
+  };
   const saved = new Map(Object.entries({ tokenHash: sha(token), playlists: stored }));
   const storage = new Map(Object.entries({ 'menucast-screen-key': token, ...local }));
   const cached = new Map(files.map(item => [key(item), new Response(item.id)]));
@@ -56,7 +63,8 @@ async function boot({ stored, files = [], token = OLD, hash = '', fetch = offlin
     indexedDB: { open: () => { const request = {}; setImmediate(() => { request.result = db; request.onsuccess(); }); return request; } },
     caches: { open: async () => cache, delete: async () => { wiped++; cached.clear(); } },
     window: { isSecureContext: true, addEventListener() {} }, document: { getElementById: $, addEventListener() {}, body: element(), documentElement: element(), head: element() },
-    navigator: { onLine: true, storage: { estimate: async () => ({ quota: 1e9, usage: 0 }), persist: async () => true }, serviceWorker: { controller: {}, ready: Promise.resolve(), addEventListener() {}, register: async (url, options) => { registrations.push({ url, scope: options.scope }); return { addEventListener() {}, update: async () => {} }; } } },
+    navigator: { onLine: true, storage: { estimate: async () => ({ quota: 1e9, usage: 0 }), persist: async () => true }, serviceWorker: worker },
+    sessionStorage: { getItem: name => session.get(name) ?? null, setItem: (name, value) => session.set(name, String(value)), removeItem: name => session.delete(name) },
     location: { hash, search: '', pathname: '/player/', reload: () => { reloads++; } }, history: { replaceState() {} }, performance: { now: () => 0 }, WebSocket: class { send() {} },
     localStorage: { getItem: name => storage.get(name) ?? null, setItem: (name, value) => storage.set(name, String(value)), removeItem: name => storage.delete(name) },
     fetch: async (url, init) => { calls.push({ url, auth: init?.headers?.Authorization }); return fetch(url, init); },
@@ -154,6 +162,28 @@ test('a successful check leaves playback problems on the dashboard', async () =>
   tv.player.note('Playback needs permission.');
   online = true; await tv.sync(true);
   assert.equal(tv.player.state().lastError, 'Playback needs permission.');
+});
+
+test('after Ctrl+F5 the player asks its worker to take over and keeps playing', async () => {
+  const item = media('one');
+  const tv = await boot({ stored: { active: manifest('v1', [item]), previous: null }, files: [item], controlled: false });
+  assert.equal(tv.player.state().status, 'Playing');
+  assert.equal(tv.reloads(), 0);
+});
+
+test('a worker that does not take over gets one quick reload, then slow retries', async () => {
+  const item = media('one'), session = new Map();
+  const stuck = () => boot({ stored: { active: manifest('v1', [item]), previous: null }, files: [item], controlled: false, answersClaim: false, session });
+  const first = await stuck();
+  assert.equal(await first.play(5000), 1);
+  assert.equal(first.reloads(), 1);
+  const second = await stuck();
+  await second.play(5000);
+  assert.equal(second.reloads(), 0, 'no reload loop');
+  assert.match(second.$('message').textContent, /Restarting/);
+  await second.play(60000);
+  assert.equal(second.reloads(), 1);
+  assert.equal(second.cached.size, 1, 'content is untouched');
 });
 
 test('video modes flagged as unusable are still tried after streaming', async () => {

@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Bitlabs MenuCast — Your menus. Every screen.",
   description: "Local-first digital signage for restaurants. Manage your media, playlists, screens, and business hours in one place.",
-  icons: { icon: '/player/icon.svg' },
+  icons: { icon: '/player/icon.png', apple: '/player/icon.png' },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

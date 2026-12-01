@@ -1,8 +1,11 @@
-const SHELL = 'menucast-shell-v22';
+const SHELL = 'menucast-shell-v23';
 const MEDIA = 'menucast-media-v1';
-const FILES = ['/player/', '/player/index.html', '/player/player.js', '/player/player.css', '/player/schedule.js', '/player/polyfills.js', '/player/mp4box.js', '/player/manifest.webmanifest', '/player/icon.svg', '/player/logo.png'];
+const FILES = ['/player/', '/player/index.html', '/player/player.js', '/player/player.css', '/player/schedule.js', '/player/polyfills.js', '/player/mp4box.js', '/player/manifest.webmanifest', '/player/icon.png', '/player/logo.png'];
 self.addEventListener('install', event => { event.waitUntil(caches.open(SHELL).then(cache => cache.addAll(FILES))); });
-self.addEventListener('message', event => { if (event.data === 'skip-waiting') self.skipWaiting(); });
+self.addEventListener('message', event => {
+  if (event.data === 'skip-waiting') self.skipWaiting();
+  if (event.data === 'claim') event.waitUntil(self.clients.claim());
+});
 self.addEventListener('activate', event => { event.waitUntil((async () => { for (const key of await caches.keys()) if (key.startsWith('menucast-shell-') && key !== SHELL) await caches.delete(key); await self.clients.claim(); })()); });
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);

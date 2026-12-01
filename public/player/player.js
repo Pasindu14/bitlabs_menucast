@@ -964,6 +964,32 @@ async function countCached(playlist) {
   for (const item of playlist.items) if (await cache.match(mediaKey(item))) count++;
   return count;
 }
+function takeControl(registration) {
+  const worker = navigator.serviceWorker, RELOADED = "menucast-control-reload";
+  return new Promise((resolve) => {
+    const taken = () => {
+      clearTimeout(giveUp);
+      sessionStorage.removeItem(RELOADED);
+      resolve();
+    };
+    let giveUp;
+    if (worker.controller) {
+      taken();
+      return;
+    }
+    giveUp = setTimeout(() => {
+      if (!sessionStorage.getItem(RELOADED)) {
+        sessionStorage.setItem(RELOADED, "1");
+        location.reload();
+        return;
+      }
+      message("Restarting the player in a minute…");
+      setTimeout(() => location.reload(), 6e4);
+    }, 5e3);
+    worker.addEventListener("controllerchange", taken, { once: true });
+    if (registration.active) registration.active.postMessage("claim");
+  });
+}
 async function boot() {
   if (location.pathname === "/player") {
     location.replace("/player/");
@@ -979,8 +1005,7 @@ async function boot() {
     db = await openDB();
     cache = await caches.open(MEDIA);
     const registration = await navigator.serviceWorker.register("/player/sw.js", { scope: "/player/" });
-    await navigator.serviceWorker.ready;
-    if (!navigator.serviceWorker.controller) await new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }));
+    await takeControl(await navigator.serviceWorker.ready);
     navigator.serviceWorker.register("/player-alias-sw.js", { scope: "/player" }).catch(() => {
     });
     watchShell(registration);
