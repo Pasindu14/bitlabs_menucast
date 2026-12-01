@@ -6,8 +6,23 @@ const request = async (route, init) => { const response = await fetch(origin + r
 const action = value => request('/api/admin/action', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(value) });
 const workspace = await request('/api/admin/state');
 assert.equal(workspace.mode, 'local', 'Integration tests must only use local mode');
-let mediaId, playlistId, screenId;
+let mediaId, playlistId, screenId, otherId;
 try {
+  // A browser tab names its restaurant on every request, whatever restaurant the shared cookie holds.
+  const post = (route, body, headers = {}) => fetch(origin + route, { method:'POST', headers:{'Content-Type':'application/json', ...headers}, body:JSON.stringify(body) });
+  const pin = id => ({ 'x-menucast-restaurant': id });
+  const homeId = workspace.restaurantId;
+  otherId = (await request('/api/admin/restaurants/create', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ name:'Integration test restaurant' }) })).id;
+  let pinned = await post('/api/admin/action', { type:'saveSettings', name:'Pinned rename' }, { ...pin(otherId), Cookie:`menucast-restaurant=${homeId}` }); assert.equal(pinned.status,200);
+  assert.equal((await request('/api/admin/state', { headers:pin(otherId) })).state.settings.name,'Pinned rename');
+  assert.equal((await request('/api/admin/state', { headers:pin(homeId) })).state.settings.name,workspace.state.settings.name);
+  assert.equal((await fetch(`${origin}/api/admin/media/demo-morning?restaurant=${otherId}`)).status,200); console.log('PASS requests stay on the named restaurant');
+  assert.equal((await post('/api/admin/restaurants/delete', { id:otherId })).status,200);
+  pinned = await post('/api/admin/action', { type:'saveSettings', name:'Must not be saved' }, pin(otherId)); assert.equal(pinned.status,410);
+  assert.equal((await fetch(`${origin}/api/admin/state`, { headers:pin(otherId) })).status,410);
+  assert.equal((await fetch(`${origin}/api/admin/media/demo-morning?restaurant=${otherId}`)).status,410);
+  assert.equal((await request('/api/admin/state', { headers:pin(homeId) })).state.settings.name,workspace.state.settings.name); otherId = undefined; console.log('PASS a removed restaurant never falls back to another');
+
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGNkAAAAASUVORK5CYII=', 'base64');
   const form = new FormData(); form.append('file', new Blob([png], { type:'image/png' }), 'integration-test.png');
   const media = await request('/api/admin/upload', { method:'POST', body:form }); mediaId = media.id;
@@ -35,4 +50,5 @@ try {
   if(screenId) await action({type:'deleteScreen',id:screenId});
   if(playlistId) await action({type:'deletePlaylist',id:playlistId});
   if(mediaId) await action({type:'deleteMedia',id:mediaId});
+  if(otherId) await request('/api/admin/restaurants/delete', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ id:otherId }) });
 }

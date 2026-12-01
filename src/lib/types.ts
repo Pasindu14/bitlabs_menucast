@@ -23,3 +23,6 @@ export type RestaurantSummary = { id: string; name: string; screens: number; med
 export type Workspace = { state: AppState; statuses: ScreenStatus[]; mode: 'local' | 'cloud'; email?: string; restaurants: RestaurantSummary[]; restaurantId: string };
 export const defaultSchedule: Schedule = { enabled: false, timezone: 'Europe/Rome', days: Array.from({ length: 7 }, () => ({ enabled: true, open: '08:00', close: '22:00' })), exceptions: [], restart: { enabled: true, time: '04:00' } };
 export function formatBytes(bytes: number) { return bytes < 1048576 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1048576).toFixed(1)} MB`; }
+/** How the admin names the restaurant a request belongs to. */
+export const RESTAURANT_HEADER = 'x-menucast-restaurant';
+export const RESTAURANT_PARAM = 'restaurant';

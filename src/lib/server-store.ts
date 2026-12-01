@@ -5,7 +5,7 @@ import path from 'node:path';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient as createPublicClient } from '@supabase/supabase-js';
 import { createClient } from '@/utils/supabase/server';
-import { defaultLayout, needsVideo, defaultSchedule, type AppState, type ScreenStatus, type Manifest, type RestaurantSummary } from './types';
+import { defaultLayout, needsVideo, defaultSchedule, RESTAURANT_HEADER, RESTAURANT_PARAM, type AppState, type ScreenStatus, type Manifest, type RestaurantSummary } from './types';
 
 export const dataRoot = path.join(process.cwd(), '.menucast');
 export const hash = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
@@ -14,7 +14,7 @@ export async function demoFile(storagePath: string) {
   return readFile(path.join(process.cwd(), 'public', storagePath));
 }
 export class AppError extends Error { constructor(message: string, public status = 400) { super(message); } }
-type Context = { mode: 'local' | 'cloud'; userId: string; client: SupabaseClient; email?: string; workspaceId?: string };
+type Context = { mode: 'local' | 'cloud'; userId: string; client: SupabaseClient; email?: string; workspaceId?: string; pinned?: boolean };
 export const RESTAURANT_COOKIE = 'menucast-restaurant';
 const idPattern = /^[a-f0-9-]{36}$/;
 function selectedRestaurant(request: Request) {
@@ -34,9 +34,11 @@ export function localAllowed(request: Request) {
 export async function context(request: Request): Promise<Context> {
   const client = await createClient();
   const { data: { user } } = await client.auth.getUser();
-  const workspaceId = selectedRestaurant(request);
-  if (user) return { mode: 'cloud', userId: user.id, client, email: user.email, workspaceId };
-  if (localAllowed(request)) return { mode: 'local', userId: 'local', client, workspaceId };
+  // A tab names its restaurant on each request; the cookie only decides where a new tab starts.
+  const named = request.headers.get(RESTAURANT_HEADER) || new URL(request.url).searchParams.get(RESTAURANT_PARAM);
+  const pinned = !!named; const workspaceId = named || selectedRestaurant(request);
+  if (user) return { mode: 'cloud', userId: user.id, client, email: user.email, workspaceId, pinned };
+  if (localAllowed(request)) return { mode: 'local', userId: 'local', client, workspaceId, pinned };
   throw new AppError('Sign in to manage your MenuCast workspace.', 401);
 }
 export async function seed(name = 'My restaurant'): Promise<AppState> {
@@ -55,8 +57,11 @@ async function localIds() {
   const ids = names.flatMap(name => name === 'state.json' ? ['default'] : /^state-[a-f0-9-]{36}\.json$/.test(name) ? [name.slice(6, 42)] : []);
   return ids.length ? ids : ['default'];
 }
+// Never fall back to another restaurant when the request named one: that would save into the wrong place.
+const restaurantGone = () => new AppError('That restaurant no longer exists. Nothing was saved.', 410);
 async function localResolve(ctx: Context) {
   const ids = await localIds();
+  if (ctx.pinned && !ids.includes(ctx.workspaceId!)) throw restaurantGone();
   ctx.workspaceId = ctx.workspaceId && ids.includes(ctx.workspaceId) ? ctx.workspaceId : ids.includes('default') ? 'default' : ids[0];
   return ctx.workspaceId;
 }
@@ -81,10 +86,12 @@ export async function exclusive<T>(fn: () => Promise<T>): Promise<T> {
 export function dbError(message: string): never { throw new AppError(`Supabase setup needed: ${message}. Run the SQL files in supabase/migrations (001, then 002) in your project's SQL editor.`, 503); }
 type Row = { id: string; data: AppState; revision: number };
 async function cloudRow(ctx: Context): Promise<Row> {
+  if (ctx.pinned && !idPattern.test(ctx.workspaceId!)) throw restaurantGone();
   if (ctx.workspaceId) {
     const { data, error } = await ctx.client.from('menucast_workspaces').select('id,data,revision').eq('id', ctx.workspaceId).maybeSingle();
     if (error) dbError(error.message);
     if (data) return data as Row;
+    if (ctx.pinned) throw restaurantGone();
   }
   // No (or a stale) selection: use the first restaurant, creating one on first sign-in.
   const ensured = await ctx.client.rpc('menucast_ensure_workspace', { p_data: await seed() });
