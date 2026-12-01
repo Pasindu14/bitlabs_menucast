@@ -45,3 +45,13 @@ work/
 !/.env.example
 .vercel
 .env*
+
+# the deploy template holds placeholders only; the self-hosting guide needs it
+!deploy/.env.example
+
+# launch video output
+brag-output/
+
+# brag skill media (music + sfx, ~17 MB)
+.claude/skills/brag/assets/
+.claude/skills/brag/scripts/.venv/

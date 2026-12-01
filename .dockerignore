@@ -1,0 +1,12 @@
+node_modules
+.next
+.git
+.vercel
+.menucast
+optimized
+brag-output
+tests
+.env*
+!.env.example
+*.log
+quotations

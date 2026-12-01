@@ -1,0 +1,5 @@
+{$DOMAIN} {
+	encode zstd gzip
+	# Caddy forwards the original Host header, which the app's same-origin checks rely on.
+	reverse_proxy app:3000
+}
