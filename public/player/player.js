@@ -9,7 +9,7 @@ let syncing = false, transitioning = false, stopped = true, persistent = false, 
 let shellWaiting = 0, shellRegistration = null, restartDue = 0;
 let stripKey = null, stripToken = 0, stripAnim = null, stripTimer = null;
 let staged = null, failedVersion = "", failures = 0, retryAt = 0, revoked = false;
-let held = null, misses = 0;
+let held = null, misses = 0, syncError = "";
 const RETRY_FIRST = 15e3, RETRY_MAX = 10 * 60 * 1e3;
 let epoch = 0, activating = Promise.resolve();
 let front = $("image"), back = $("imageNext"), fadeTimer = null, disarmTimer = null;
@@ -654,6 +654,11 @@ function evaluateSchedule() {
     void next();
   }
 }
+function clearSyncError() {
+  if (!syncError || lastError !== syncError) return;
+  lastError = syncError = "";
+  void heartbeat();
+}
 async function adoptNextKey() {
   const key = localStorage.getItem(NEXT_KEY);
   if (!key) return false;
@@ -692,6 +697,7 @@ async function sync(urgent) {
       staged = null;
       failedVersion = "";
       failures = 0;
+      clearSyncError();
       return;
     }
     if (urgent !== true && manifest.version === failedVersion && Date.now() < retryAt) return;
@@ -729,7 +735,7 @@ async function sync(urgent) {
       evaluateSchedule();
     }
   } catch (error) {
-    lastError = error.message;
+    lastError = syncError = error.message;
     if (staged) {
       failedVersion = staged.version;
       retryAt = Date.now() + Math.min(RETRY_MAX, RETRY_FIRST * 2 ** Math.min(failures++, 8));

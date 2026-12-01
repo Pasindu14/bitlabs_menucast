@@ -10,7 +10,7 @@ let stripKey = null, stripToken = 0, stripAnim = null, stripTimer = null;
 // A playlist being downloaded keeps its verified files across failures, and retries slow down instead of repeating.
 let staged = null, failedVersion = '', failures = 0, retryAt = 0, revoked = false;
 // `held` is a newer playlist with missing files, set aside at start-up and kept on disk until it is repaired.
-let held = null, misses = 0;
+let held = null, misses = 0, syncError = '';
 const RETRY_FIRST = 15000, RETRY_MAX = 10 * 60 * 1000;
 // stop() bumps the epoch so a playback step that is still loading knows it was cancelled.
 let epoch = 0, activating = Promise.resolve();
@@ -336,6 +336,12 @@ function evaluateSchedule() {
   if (!open) { if (!stopped) stop(); $('setup').hidden = true; status = 'Outside business hours'; }
   else if (stopped) { void next(); }
 }
+// A connection problem that is over must not stay on the dashboard. Playback problems are separate and stay.
+function clearSyncError() {
+  if (!syncError || lastError !== syncError) return;
+  lastError = syncError = '';
+  void heartbeat();
+}
 // Returns true when the new key was accepted and the player is reloading with it.
 async function adoptNextKey() {
   const key = localStorage.getItem(NEXT_KEY);
@@ -364,7 +370,7 @@ async function sync(urgent) {
     if (!Array.isArray(manifest.items) || !manifest.items.length) throw new Error('No media has been published.');
     const missing = [];
     for (const item of manifest.items) if (!await cache.match(mediaKey(item))) missing.push(item);
-    if (active?.version === manifest.version && !missing.length) { staged = null; failedVersion = ''; failures = 0; return; }
+    if (active?.version === manifest.version && !missing.length) { staged = null; failedVersion = ''; failures = 0; clearSyncError(); return; }
     // Wait before repeating a download that just failed; a different version starts immediately.
     if (urgent !== true && manifest.version === failedVersion && Date.now() < retryAt) return;
     if (manifest.version !== failedVersion) failures = 0;
@@ -391,7 +397,7 @@ async function sync(urgent) {
     // Apply changed closing hours immediately, without waiting for a long video to end.
     else if (manifest.immediate || !isBusinessOpen(manifest.schedule)) { stop(); await activate(); evaluateSchedule(); }
   } catch (error) {
-    lastError = error.message;
+    lastError = syncError = error.message;
     if (staged) { failedVersion = staged.version; retryAt = Date.now() + Math.min(RETRY_MAX, RETRY_FIRST * 2 ** Math.min(failures++, 8)); }
     // Out of space: give the partial download back so current playback keeps its room.
     if (error.name === 'QuotaExceededError' && active) staged = null;

@@ -9,7 +9,7 @@ import { build } from 'esbuild';
 
 const source = await readFile(new URL('../player-src/player.js', import.meta.url), 'utf8');
 const hooks = `
-globalThis.player = { sync, playOrder, advance, state: () => ({ active, stopped, status, lastError }) };`;
+globalThis.player = { sync, playOrder, advance, note: text => { lastError = text; }, state: () => ({ active, stopped, status, lastError }) };`;
 const bundle = (await build({
   stdin: { contents: source + hooks, resolveDir: fileURLToPath(new URL('../player-src/', import.meta.url)), loader: 'js' },
   bundle: true, write: false, format: 'iife', logLevel: 'silent',
@@ -132,6 +132,28 @@ test('timers are running while the first download is still going', async () => {
   const hanging = async url => url === '/api/device/manifest' ? reply(manifest('v2', [item, added])) : new Promise(() => {});
   const tv = await boot({ stored: { active: manifest('v1', [item]), previous: null }, files: [item], fetch: hanging });
   assert.deepEqual(tv.intervals.map(i => i.delay).sort((a, b) => a - b).filter(d => [1000, 15000, 30000].includes(d)), [1000, 15000, 30000]);
+});
+
+test('the connection error clears once the internet is back, and the dashboard is told', async () => {
+  const item = media('one');
+  let online = false;
+  const fetch = async url => { if (!online) throw new TypeError('Failed to fetch'); return reply(url === '/api/device/manifest' ? manifest('v1', [item]) : {}); };
+  const tv = await boot({ stored: { active: manifest('v1', [item]), previous: null }, files: [item], fetch });
+  assert.equal(tv.player.state().lastError, 'Failed to fetch');
+  online = true; tv.calls.length = 0;
+  await tv.sync(true);
+  assert.equal(tv.player.state().lastError, '');
+  assert.ok(tv.calls.some(call => call.url === '/api/device/heartbeat'));
+});
+
+test('a successful check leaves playback problems on the dashboard', async () => {
+  const item = media('one');
+  let online = false;
+  const fetch = async () => { if (!online) throw new TypeError('Failed to fetch'); return reply(manifest('v1', [item])); };
+  const tv = await boot({ stored: { active: manifest('v1', [item]), previous: null }, files: [item], fetch });
+  tv.player.note('Playback needs permission.');
+  online = true; await tv.sync(true);
+  assert.equal(tv.player.state().lastError, 'Playback needs permission.');
 });
 
 test('video modes flagged as unusable are still tried after streaming', async () => {
