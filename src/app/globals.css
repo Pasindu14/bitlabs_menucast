@@ -6,6 +6,7 @@
 
 @theme inline {
   --color-background: var(--background);
+  --color-brand: var(--brand);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-google-sans-flex);
   --font-mono: var(--font-geist-mono);
@@ -49,13 +50,14 @@
 }
 
 :root {
-  /* Bitlabs brand: charcoal ink, warm paper and the orange from the pixel "B" logo. */
+  /* Bitlabs brand: charcoal ink, warm paper and the orange from the pixel "B" logo.
+     --brand is the logo orange for accents; --primary is deeper so white text on it stays readable (4.7:1). */
   --brand: #FE4E00;
   --card: #ffffff;
   --card-foreground: #141414;
   --popover: #ffffff;
   --popover-foreground: #141414;
-  --primary: #FE4E00;
+  --primary: #D14000;
   --primary-foreground: #ffffff;
   --secondary: #f4f2ef;
   --secondary-foreground: #141414;
@@ -144,8 +146,5 @@
 }
 
 body { font-family: var(--font-google-sans-flex), Arial, sans-serif; }
-.brand-icon { display:flex; width:40px; height:40px; align-items:center; justify-content:center; background:var(--primary); border-radius:11px; color:var(--primary-foreground); }
-.status-online { background:#edf5ed; color:#47724d; font-size:10px; font-weight:500; padding:4px 8px; }
-.status-neutral { background:#f3f1ee; color:#7a756f; font-size:10px; font-weight:500; padding:4px 8px; }
 button, [role=button] { cursor:pointer; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration:0.01ms !important; transition-duration:0.01ms !important; } }

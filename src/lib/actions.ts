@@ -33,7 +33,7 @@ export function applyAction(state: AppState, input: z.infer<typeof actionSchema>
       if (input.id && !existing) throw new AppError('Playlist not found.', 404);
       const playlist = { id: existing?.id || randomUUID(), name: input.name, description: input.description, layout: input.layout || existing?.layout || { ...defaultLayout }, items: input.items, updatedAt: now, publishedAt: existing?.publishedAt, version: existing?.version || 0 };
       state.playlists = [playlist, ...state.playlists.filter(p => p.id !== playlist.id)];
-      activity(state, `Saved “${input.name}” as a draft.`); return {};
+      activity(state, `Saved “${input.name}” as a draft.`); return { id: playlist.id };
     }
     case 'deletePlaylist': {
       if (state.screens.some(s => s.playlistId === input.id)) throw new AppError('Assign a different playlist to connected screens first.');

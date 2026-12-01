@@ -152,3 +152,40 @@ test('live push keeps a single socket through errors and repeated connects', asy
   tv.sockets[0].onclose();
   assert.equal(tv.timers.slice(before).filter(timer => !timer.cleared).length, 1, 'one reconnect scheduled');
 });
+
+const picture = (body = 'first') => media('one', body);
+const stored = () => ({ match: async () => new Response('bytes') });
+
+test('a picture waits for its decode, and a broken one is retried instead of shown', async () => {
+  const tv = harness();
+  tv.player.setup(null, stored());
+  const incoming = tv.$('imageNext');
+  incoming.hidden = true; incoming.decode = () => Promise.reject(new Error('broken')); incoming.complete = false;
+  tv.player.set({ active: manifest('v1', [picture()]) });
+  await tv.player.advance();
+  assert.equal(incoming.hidden, true);
+  assert.equal(tv.player.state().lastError, 'Image could not be displayed.');
+  assert.ok(tv.timers.some(timer => timer.delay === 3000 && !timer.cleared));
+});
+
+test('a picture that is still decoding does not appear after playback was stopped', async () => {
+  const tv = harness();
+  tv.player.setup(null, stored());
+  const incoming = tv.$('imageNext');
+  let release; incoming.decode = () => new Promise(resolve => { release = resolve; });
+  tv.player.set({ active: manifest('v1', [picture()]) });
+  const step = tv.player.advance();
+  while (!release) await settle();
+  tv.player.stop(); release(); await step;
+  assert.equal(incoming.hidden, true);
+  assert.equal(tv.timers.filter(timer => timer.delay === 10000 && !timer.cleared).length, 0, 'no next picture scheduled');
+});
+
+test('switching playlists reports to the dashboard straight away', async () => {
+  const calls = [];
+  const tv = harness({ fetch: async url => { calls.push(url); return { ok: true }; } });
+  tv.player.setup({ transaction: () => { const tx = { objectStore: () => ({ put: () => setImmediate(() => tx.oncomplete()) }) }; return tx; } }, { keys: async () => [] });
+  tv.player.set({ active: manifest('v1', []), pending: manifest('v2', []) });
+  await tv.player.activate(); await settle();
+  assert.deepEqual(calls, ['/api/device/heartbeat']);
+});

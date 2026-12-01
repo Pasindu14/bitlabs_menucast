@@ -7,7 +7,7 @@ export function FormField({ label, htmlFor, error, hint, children }: { label: Re
   return <Field data-invalid={!!error || undefined}>
     <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
     {children}
-    {hint && !error && <FieldDescription className="text-[11px]">{hint}</FieldDescription>}
+    {hint && !error && <FieldDescription className="text-xs">{hint}</FieldDescription>}
     <FieldError className="text-xs">{error}</FieldError>
   </Field>;
 }

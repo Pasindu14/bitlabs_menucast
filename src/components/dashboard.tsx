@@ -1,146 +1,223 @@
-/* eslint-disable @next/next/no-img-element */
 'use client';
-import { useCallback, useEffect, useState } from 'react';
-import Image from 'next/image';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Building2, Check, ChevronsUpDown, ArrowRight, ArrowUpRight, ChevronRight, CircleHelp, Clock3, Cloud, CloudDownload, Copy, FolderOpen, HardDrive, Image as ImageIcon, LayoutDashboard, ListVideo, LogIn, LogOut, Monitor, Plus, Radio, Search, Settings2, ShieldCheck, Store, Trash2, UploadCloud } from 'lucide-react';
+import { CircleHelp, FolderOpen, ListVideo, Loader2, LogIn, LogOut, Plus, Search, UploadCloud, WifiOff, Cloud, HardDrive, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { createClient } from '@/utils/supabase/client';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
-import { MediaCard } from './media-card';
-import { ScreenTable, isOnline, type ScreenActions } from './screen-table';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
+import { createClient } from '@/utils/supabase/client';
+import { selectRestaurant } from '@/lib/admin-client';
+import { buzz } from '@/lib/haptics';
+import { isOnline, mediaRemovalBlock, playlistRemovalBlock } from '@/lib/status';
+import { formatBytes, type Media, type Playlist, type RestaurantSummary, type Schedule, type Screen } from '@/lib/types';
+import { useOnline } from '@/hooks/use-online';
+import { useRollout } from '@/hooks/use-rollout';
 import { useView } from '@/hooks/use-view';
-import { formatBytes, type Media, type Playlist, type RestaurantSummary, type Screen, type Workspace } from '@/lib/types';
-import { adminFetch, mediaUrl, selectedRestaurant, selectRestaurant } from '@/lib/admin-client';
+import { actionKey, useWorkspace } from '@/hooks/use-workspace';
+import { AppSidebar, VIEWS, type View } from './app-sidebar';
+import { ConfirmDialog, ConnectionDialog, HelpDialog, PreviewDialog, type Confirmation } from './dashboard-dialogs';
+import { MediaCard } from './media-card';
+import { Activity, OfflineNote, Overview, SectionHeading } from './overview';
+import { PlaylistDialog, type PlaylistDraft } from './playlist-dialog';
+import { PlaylistsView } from './playlists-view';
 import { AddRestaurantDialog, RestaurantsView } from './restaurants';
-import { PlaylistDialog, ScreenDialog, ScheduleEditor, SettingsPanel, UploadDialog } from './editors';
+import { ScheduleEditor } from './schedule-editor';
+import { ScreenDialog } from './screen-dialog';
+import { ScreenTable, type ScreenActions } from './screen-table';
+import { SettingsPanel } from './settings-panel';
+import { Empty, NoResults, ViewSkeleton } from './states';
+import { UploadDialog } from './upload-dialog';
 
-const VIEWS = ['Restaurants', 'Overview', 'Screens', 'Media library', 'Playlists', 'Business hours', 'Settings'] as const;
-type View = typeof VIEWS[number];
-type Confirmation = { title: string; description: string; label: string; destructive?: boolean; success: string; action: Record<string, unknown> };
-const nav = [{ name: 'Overview', icon: LayoutDashboard }, { name: 'Screens', icon: Monitor }, { name: 'Media library', icon: ImageIcon }, { name: 'Playlists', icon: ListVideo }, { name: 'Business hours', icon: Clock3 }] as const;
-const timeAgo = (at: string) => { const minutes = Math.max(0, Math.floor((Date.now() - new Date(at).getTime()) / 60000)); return minutes < 1 ? 'Just now' : minutes < 60 ? `${minutes}m ago` : minutes < 1440 ? `${Math.floor(minutes / 60)}h ago` : new Date(at).toLocaleDateString(); };
-
-function Navigation({ view, navigate, workspace, help, switchTo, addRestaurant }: { view: View; navigate: (view: View) => void; workspace: Workspace | null; help: () => void; switchTo: (id: string) => void; addRestaurant: () => void }) {
-  const { setOpenMobile } = useSidebar();
-  const go = (v: View) => { navigate(v); setOpenMobile(false); };
-  return <Sidebar className="border-r-0">
-    <SidebarHeader className="gap-7 px-5 pb-5 pt-7">
-      <div className="flex items-center gap-3"><Image src="/bitlabs-logo.png" alt="Bitlabs" width={38} height={42} loading="eager"/><div><div className="text-[22px] font-semibold leading-none tracking-[-1px] text-white">Bitlabs<span className="text-primary">.</span></div><div className="mt-1 text-xs font-medium tracking-[2.1px] text-muted-foreground">MENUCAST</div></div></div>
-      <DropdownMenu><DropdownMenuTrigger render={<Button variant="outline" className="h-12 justify-start gap-3 rounded-xl border-white/10 bg-white/[0.04] px-3 text-white hover:bg-white/[0.08] hover:text-white" aria-label="Switch restaurant"/>}><span className="rounded-md bg-[#FE4E00]/15 p-1.5 text-[#FE4E00]"><Store className="size-4"/></span><span className="min-w-0 flex-1 truncate text-left text-xs">{workspace?.state.settings.name || 'My restaurant'}</span><ChevronsUpDown className="size-3 text-muted-foreground"/></DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-56"><div className="px-2 py-1.5 text-xs font-medium tracking-[1.4px] text-muted-foreground">YOUR RESTAURANTS</div><div className="max-h-64 overflow-y-auto">{(workspace?.restaurants || []).map(r => <DropdownMenuItem key={r.id} onClick={() => switchTo(r.id)}><Store/><span className="min-w-0 flex-1 truncate">{r.name}</span>{r.id === workspace?.restaurantId && <Check className="size-3.5"/>}</DropdownMenuItem>)}</div><DropdownMenuSeparator/><DropdownMenuItem onClick={() => go('Restaurants')}><Building2/>Manage all restaurants</DropdownMenuItem><DropdownMenuItem onClick={addRestaurant}><Plus/>Add restaurant</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
-    </SidebarHeader>
-    <SidebarContent><SidebarGroup className="px-3"><SidebarGroupLabel className="px-3 text-xs tracking-[1.6px]">WORKSPACE</SidebarGroupLabel><SidebarGroupContent><SidebarMenu className="gap-1.5">{nav.map(item => <SidebarMenuItem key={item.name}><SidebarMenuButton onClick={() => go(item.name)} isActive={view === item.name} className="h-10 gap-3 rounded-lg px-3 text-[13px] font-medium text-white/70 hover:text-white data-active:text-white data-active:[&>svg]:text-[#FE4E00]"><item.icon className="size-[17px]"/><span>{item.name}</span></SidebarMenuButton>{item.name === 'Screens' && !!workspace?.state.screens.length && <SidebarMenuBadge className="top-2.5 rounded bg-white/10 px-1.5 text-xs text-white/80">{workspace.state.screens.length}</SidebarMenuBadge>}</SidebarMenuItem>)}</SidebarMenu></SidebarGroupContent></SidebarGroup><SidebarGroup className="px-3"><SidebarGroupLabel className="px-3 text-xs tracking-[1.6px]">SUPERADMIN</SidebarGroupLabel><SidebarGroupContent><SidebarMenu><SidebarMenuItem><SidebarMenuButton onClick={() => go('Restaurants')} isActive={view === 'Restaurants'} className="h-10 gap-3 rounded-lg px-3 text-[13px] font-medium text-white/70 hover:text-white data-active:text-white data-active:[&>svg]:text-[#FE4E00]"><Building2 className="size-[17px]"/><span>All restaurants</span></SidebarMenuButton>{!!workspace?.restaurants.length && <SidebarMenuBadge className="top-2.5 rounded bg-white/10 px-1.5 text-xs text-white/80">{workspace.restaurants.length}</SidebarMenuBadge>}</SidebarMenuItem></SidebarMenu></SidebarGroupContent></SidebarGroup></SidebarContent>
-    <SidebarFooter className="gap-4 p-3"><div className="mx-1 rounded-xl border border-white/10 bg-white/[0.04] p-4"><ShieldCheck className="mb-2 size-5 text-[#FE4E00]"/><p className="text-xs font-semibold text-white">Built to keep playing</p><p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">Your content stays on your screen, even when Wi-Fi doesn’t.</p><Button variant="link" className="mt-2 h-auto p-0 text-xs text-[#FE4E00]" onClick={help}>How local-first works <ArrowUpRight className="size-3"/></Button></div>
-      <SidebarMenu><SidebarMenuItem><SidebarMenuButton className="h-10 gap-3 px-3 text-white/70 hover:text-white data-active:text-white data-active:[&>svg]:text-[#FE4E00]" isActive={view === 'Settings'} onClick={() => go('Settings')}><Settings2/><span>Settings</span></SidebarMenuButton></SidebarMenuItem><SidebarMenuItem><SidebarMenuButton className="h-10 gap-3 px-3 text-white/70 hover:text-white data-active:text-white data-active:[&>svg]:text-[#FE4E00]" onClick={help}><CircleHelp/><span>Help & getting started</span></SidebarMenuButton></SidebarMenuItem></SidebarMenu><Separator/><div className="flex items-center gap-3 px-2 pb-2"><span className="flex size-8 items-center justify-center rounded-full bg-[#FE4E00] text-xs font-semibold text-white">{workspace?.email?.slice(0,2).toUpperCase() || 'BL'}</span><div className="min-w-0"><p className="truncate text-xs font-semibold text-white">{workspace?.email || 'Restaurant workspace'}</p><p className="mt-0.5 text-xs text-muted-foreground">{workspace?.mode === 'cloud' ? 'Connected to Supabase' : 'Local development'}</p></div></div>
-    </SidebarFooter>
-  </Sidebar>;
-}
+const SUBTITLES: Record<View, string> = { Restaurants: 'Every restaurant you manage, each with its own screens and content.', Overview: 'Your menus, your moments. All your screens in one place.', Screens: 'A clear view of every screen in your restaurant.', 'Media library': 'Everything you need to make your screens look delicious.', Playlists: 'Put your best content on repeat.', 'Business hours': 'Open for business. Quiet when you’re not.', Settings: 'Make this workspace your own.' };
+type HoursDraft = { restaurantId: string; value: Schedule };
 
 export function Dashboard() {
-  const [view, setView] = useView<View>(VIEWS, 'Overview'); const [workspace, setWorkspace] = useState<Workspace | null>(null); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [search, setSearch] = useState('');
-  const [uploadOpen, setUploadOpen] = useState(false); const [helpOpen, setHelpOpen] = useState(false); const [screenEditor, setScreenEditor] = useState<Screen | 'new' | null>(null); const [playlistEditor, setPlaylistEditor] = useState<Playlist | 'new' | null>(null); const [preview, setPreview] = useState<Media | null>(null); const [connection, setConnection] = useState('');
-  const [confirmAction, setConfirmAction] = useState<Confirmation | null>(null); const [addOpen, setAddOpen] = useState(false); const [removeTarget, setRemoveTarget] = useState<RestaurantSummary | null>(null); const [mediaFilter, setMediaFilter] = useState('all'); const [screenFilter, setScreenFilter] = useState('all');
-  const navigate = (next: View) => { setView(next); setSearch(''); };
-  const closeEditors = useCallback(() => { setScreenEditor(null); setPlaylistEditor(null); setPreview(null); setConfirmAction(null); setConnection(''); }, []);
-  const refresh = useCallback(async function load(): Promise<void> {
-    const sent = selectedRestaurant();
-    try {
-      const response = await adminFetch('/api/admin/state', { cache: 'no-store' }, sent); const data = await response.json();
-      if (sent !== selectedRestaurant()) return; // Switched while loading: drop the previous restaurant's answer.
-      if (response.status === 410) { selectRestaurant(''); closeEditors(); setUploadOpen(false); setWorkspace(null); toast.error(data.error); return load(); }
-      if (!response.ok) throw new Error(data.error);
-      selectRestaurant(data.restaurantId); setWorkspace(data); setError('');
-    } catch (e) { setError((e as Error).message); }
-  }, [closeEditors]);
-  // A hidden tab stops polling and catches up the moment it is shown again.
-  useEffect(() => {
-    const poll = () => { if (!document.hidden) void refresh(); };
-    void refresh();
-    const timer = setInterval(poll, 30000);
-    document.addEventListener('visibilitychange', poll);
-    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', poll); };
-  }, [refresh]);
-  async function action(value: Record<string, unknown>, success = 'Changes saved') {
-    setBusy(true); try { const response = await adminFetch('/api/admin/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) }); const result = await response.json(); if (!response.ok) throw new Error(result.error); await refresh(); toast.success(success); return result; } catch (e) { toast.error((e as Error).message); throw e; } finally { setBusy(false); }
-  }
-  // Pairing: the TV shows a short code; entering it here creates the screen and delivers its key to the TV.
-  async function pairScreen(value: Record<string, unknown>) {
-    setBusy(true); try {
-      const { type: _type, id: _id, pairCode, ...fields } = value; void _type; void _id;
-      const response = await adminFetch('/api/admin/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...fields, code: pairCode }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error);
-      await refresh(); toast.success('Screen paired. The TV connects within a few seconds.');
-    } catch (e) { toast.error((e as Error).message); throw e; } finally { setBusy(false); }
-  }
-  async function restaurantCall(path: string, body: Record<string, unknown>) {
-    const response = await adminFetch(`/api/admin/restaurants/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const result = await response.json(); if (!response.ok) throw new Error(result.error); return result as { id: string };
-  }
-  // Switching clears everything on screen first, so one restaurant's data is never shown under another's name.
-  async function enterRestaurant(change: () => Promise<{ id: string }>, message: string, next?: View) {
-    setBusy(true); try { const { id } = await change(); selectRestaurant(id); setWorkspace(null); closeEditors(); setSearch(''); if (next) navigate(next); await refresh(); toast.success(message); } catch (e) { toast.error((e as Error).message); throw e; } finally { setBusy(false); }
-  }
-  const switchTo = (id: string) => { if (id !== workspace?.restaurantId) void enterRestaurant(() => restaurantCall('select', { id }), 'Switched restaurant', view === 'Restaurants' ? 'Overview' : undefined).catch(() => {}); else if (view === 'Restaurants') navigate('Overview'); };
-  const run = (value: Record<string, unknown>, success?: string) => { void action(value, success).catch(() => {}); };
+  const [view, setView] = useView<View>(VIEWS, 'Overview');
+  const [search, setSearch] = useState(''); const [mediaFilter, setMediaFilter] = useState('all'); const [screenFilter, setScreenFilter] = useState('all');
+  const [uploadOpen, setUploadOpen] = useState(false); const [helpOpen, setHelpOpen] = useState(false); const [addOpen, setAddOpen] = useState(false);
+  const [screenEditor, setScreenEditor] = useState<Screen | 'new' | null>(null); const [playlistEditor, setPlaylistEditor] = useState<Playlist | 'new' | null>(null);
+  const [preview, setPreview] = useState<Media | null>(null); const [connection, setConnection] = useState('');
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null); const [confirming, setConfirming] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<RestaurantSummary | null>(null);
+  const [hoursDraft, setHoursDraft] = useState<HoursDraft | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const online = useOnline();
+
+  const closeEditors = useCallback(() => { setScreenEditor(null); setPlaylistEditor(null); setPreview(null); setConfirmation(null); setConnection(''); setUploadOpen(false); setSearch(''); setHoursDraft(null); }, []);
+  const { workspace, account, error, pending, refresh, action, pairScreen, enterRestaurant } = useWorkspace(closeEditors);
+  const follow = useRollout(workspace, refresh);
+
   const state = workspace?.state; const statuses = workspace?.statuses || [];
-  const online = state?.screens.filter(s => isOnline(statuses.find(t => t.id === s.id)?.lastSeen)).length || 0;
-  const countReady = state?.screens.filter(s => { const status = statuses.find(t => t.id === s.id); return status && status.version === s.manifest?.version && status.cached === status.total && status.total > 0; }).length || 0;
-  const media = state?.media.filter(m => m.name.toLowerCase().includes(search.toLowerCase()) && (mediaFilter === 'all' || m.type === mediaFilter)) || [];
-  const screens = state?.screens.filter(s => s.name.toLowerCase().includes(search.toLowerCase()) && (screenFilter === 'all' || (screenFilter === 'online') === isOnline(statuses.find(t => t.id === s.id)?.lastSeen))) || [];
-  const askDelete = (type: string, id: string, name: string) => setConfirmAction({ title: `Remove ${name}?`, description: type === 'deleteScreen' ? 'This revokes the connection key. An offline screen may keep its downloaded content until you clear it on the device.' : 'Content still used in a playlist cannot be removed.', label: 'Remove', destructive: true, success: 'Removed', action: { type, id } });
-  async function confirm(request: Confirmation) { try { const result = await action(request.action, request.success); setConfirmAction(null); if (result.token) setConnection(result.token); } catch {} }
+  const schedule = state?.schedule;
+  const draft = hoursDraft && hoursDraft.restaurantId === workspace?.restaurantId ? hoursDraft.value : null;
+  const unsavedHours = !!draft && JSON.stringify(draft) !== JSON.stringify(schedule);
+
+  // Every page starts at its top, including after Back.
+  useEffect(() => { scroller.current?.scrollTo({ top: 0 }); }, [view]);
+  useEffect(() => {
+    if (!unsavedHours) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsavedHours]);
+
+  const navigate = (next: View) => { setView(next); setSearch(''); };
+  const busyWith = (type: string, id?: string) => pending.has(actionKey(type, id));
+  const saving = pending.size > 0;
+
+  async function signOut() {
+    setSigningOut(true);
+    try { if (account?.email) await createClient().auth.signOut(); selectRestaurant(''); location.assign('/login'); }
+    catch { setSigningOut(false); toast.error('Could not sign out. Please try again.'); }
+  }
+
+  /** Unsaved business hours belong to one restaurant, so leaving it asks first. */
+  function leaveRestaurant(proceed: () => void) {
+    if (!unsavedHours) { proceed(); return; }
+    setConfirmation({ title: 'Discard unsaved business hours?', description: 'Your changes to this restaurant’s hours have not been saved.', label: 'Discard and continue', destructive: true, run: () => { setConfirmation(null); setHoursDraft(null); proceed(); } });
+  }
+  const switchTo = (id: string) => {
+    if (id === account?.restaurantId) { if (view === 'Restaurants') navigate('Overview'); return; }
+    leaveRestaurant(() => { void enterRestaurant('select', { id }, 'Switched restaurant', view === 'Restaurants' ? () => navigate('Overview') : undefined).catch(() => {}); });
+  };
+  const addRestaurant = () => leaveRestaurant(() => setAddOpen(true));
+
+  /** Runs a confirmed request while the dialog shows progress; it stays open if the request fails. */
+  async function whileConfirming(task: () => Promise<unknown>) {
+    setConfirming(true);
+    try { await task(); setConfirmation(null); } catch { /* the error is already shown */ } finally { setConfirming(false); }
+  }
+  /** Removing library items hides them at once; they come back by themselves if the server refuses. */
+  function askRemoveFile(type: 'deleteMedia' | 'deletePlaylist', id: string, name: string, blocked: string | undefined) {
+    if (blocked) { setConfirmation({ title: `${name} is still in use`, description: blocked, label: '', blocked: true }); return; }
+    setConfirmation({ title: `Remove ${name}?`, description: type === 'deleteMedia' ? 'The file is deleted from your library.' : 'The playlist is deleted. Your media stays in the library.', label: 'Remove', destructive: true, run: () => { setConfirmation(null); return action({ type, id }, 'Removed').then(() => {}, () => {}); } });
+  }
+
+  async function publish(playlist: Playlist) {
+    try {
+      const { fresh } = await action({ type: 'publish', id: playlist.id });
+      const targets = fresh?.state.screens.filter(s => s.playlistId === playlist.id).map(s => s.id) || [];
+      if (fresh && targets.length) follow(fresh, targets);
+      else toast.success('Published', { description: 'Choose this playlist on a screen to show it.' });
+    } catch { /* the error is already shown */ }
+  }
+  async function savePlaylist(value: PlaylistDraft, andPublish: boolean) {
+    const { id, fresh } = await action(value, andPublish ? undefined : 'Draft saved. Publish when you’re ready.');
+    setPlaylistEditor(null);
+    const saved = fresh?.state.playlists.find(p => p.id === id);
+    if (andPublish && saved) await publish(saved);
+    else if (andPublish) toast.message('Draft saved', { description: 'Publish it from the Playlists page.' });
+  }
+  async function saveScreen(value: Record<string, unknown> & { type: string; id?: string }) {
+    if (typeof value.pairCode === 'string') {
+      const { fresh, screenId } = await pairScreen(value);
+      setScreenEditor(null); buzz();
+      if (fresh && screenId) follow(fresh, [screenId]); else toast.success('Screen paired. The TV connects within a few seconds.');
+      return;
+    }
+    const creating = screenEditor === 'new';
+    const result = await action(value, creating ? 'Screen created. Open its link on your TV.' : undefined);
+    setScreenEditor(null);
+    if (result.token) setConnection(result.token);
+    if (!creating) { if (result.fresh && value.id) follow(result.fresh, [value.id]); else toast.success('Screen updated'); }
+  }
+
   const screenActions: ScreenActions = {
     connect: () => setScreenEditor('new'),
-    push: screen => run({ type: 'pushScreen', id: screen.id }, 'Pushed. The screen switches within seconds.'),
+    push: screen => { void action({ type: 'pushScreen', id: screen.id }).then(({ fresh }) => { if (fresh) follow(fresh, [screen.id]); else toast.success('Pushed to the screen.'); }, () => {}); },
     edit: setScreenEditor,
-    reconnect: screen => setConfirmAction({ title: `New connection link for ${screen.name}?`, description: 'The current key stops working straight away. The TV stops receiving updates until you open the new link on it, or disconnect it and pair it again.', label: 'Create new link', success: 'New screen key created', action: { type: 'rotateScreen', id: screen.id } }),
-    remove: screen => askDelete('deleteScreen', screen.id, screen.name),
+    reconnect: screen => setConfirmation({ title: `New connection link for ${screen.name}?`, description: 'The current key stops working straight away. The TV stops receiving updates until you open the new link on it, or disconnect it and pair it again.', label: 'Create new link', run: () => whileConfirming(async () => { const { token } = await action({ type: 'rotateScreen', id: screen.id }, 'New screen key created'); if (token) setConnection(token); }) }),
+    remove: screen => setConfirmation({ title: `Remove ${screen.name}?`, description: 'This revokes the connection key. An offline screen may keep its downloaded content until you clear it on the device.', label: 'Remove', destructive: true, run: () => whileConfirming(() => action({ type: 'deleteScreen', id: screen.id }, 'Screen removed')) }),
   };
-  const mediaCard = (item: Media) => <MediaCard key={item.id} item={item} preview={setPreview} remove={m => askDelete('deleteMedia', m.id, m.name)}/>;
+  const screenBusy = (screen: Screen) => busyWith('pushScreen', screen.id);
+
+  // Items being removed disappear immediately.
+  const library = state?.media.filter(m => !busyWith('deleteMedia', m.id)) || [];
+  const playlists = state?.playlists.filter(p => !busyWith('deletePlaylist', p.id)) || [];
+  const query = search.trim().toLowerCase();
+  const media = library.filter(m => m.name.toLowerCase().includes(query) && (mediaFilter === 'all' || m.type === mediaFilter));
+  const screens = state?.screens.filter(s => s.name.toLowerCase().includes(query) && (screenFilter === 'all' || (screenFilter === 'online') === isOnline(statuses.find(t => t.id === s.id)?.lastSeen))) || [];
+  const foundPlaylists = playlists.filter(p => p.name.toLowerCase().includes(query));
+  const clearSearch = () => { setSearch(''); setMediaFilter('all'); setScreenFilter('all'); };
+  const mediaCard = (item: Media) => <MediaCard key={item.id} item={item} usedIn={playlists.filter(p => p.items.some(i => i.mediaId === item.id)).length} preview={setPreview} remove={m => askRemoveFile('deleteMedia', m.id, m.name, mediaRemovalBlock(state!, m.id))}/>;
+
+  // While switching, the list already knows the new name; a brand-new restaurant shows a placeholder.
+  const restaurantName = state?.settings.name || account?.restaurants.find(r => r.id === account.restaurantId)?.name || (error ? 'My restaurant' : '');
+  const signedOut = error?.status === 401;
+  const addLabel = view === 'Media library' ? 'Upload media' : view === 'Playlists' ? 'Create playlist' : 'Connect screen';
+
   return <SidebarProvider style={{ '--sidebar-width': '15rem' } as React.CSSProperties}>
-    <Navigation view={view} navigate={navigate} workspace={workspace} help={() => setHelpOpen(true)} switchTo={switchTo} addRestaurant={() => setAddOpen(true)}/>
+    <AppSidebar view={view} navigate={navigate} account={account} restaurantName={restaurantName} screenCount={state?.screens.length || 0} unsavedHours={unsavedHours} help={() => setHelpOpen(true)} switchTo={switchTo} addRestaurant={addRestaurant}/>
     <SidebarInset className="h-svh min-h-0 min-w-0 overflow-hidden bg-background">
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b bg-white px-5 md:px-8"><div className="flex items-center gap-3"><SidebarTrigger/><Separator orientation="vertical" className="!h-8"/><span className="hidden text-xs text-muted-foreground sm:inline">Workspace</span><ChevronRight className="hidden size-3 text-muted-foreground sm:block"/><span className="text-xs font-medium">{view}</span></div><div className="flex items-center gap-3"><Badge variant="outline" className="hidden gap-1.5 py-1.5 text-xs sm:flex">{workspace?.mode === 'cloud' ? <Cloud className="size-3"/> : <HardDrive className="size-3"/>}{workspace?.mode === 'cloud' ? 'Cloud workspace' : 'Local workspace'}</Badge><Button variant="outline" className="h-8 text-xs" onClick={async () => { if (workspace?.email) await createClient().auth.signOut(); selectRestaurant(''); location.href = '/login'; }}>{workspace?.email ? <LogOut className="size-3.5"/> : <LogIn className="size-3.5"/>}{workspace?.email ? 'Sign out' : 'Sign in'}</Button></div></header>
-      <div className="min-h-0 flex-1 overflow-y-auto"><main className="mx-auto w-full max-w-[1600px] space-y-7 p-5 md:p-8 lg:p-10">
-        <div className="flex flex-wrap items-center justify-between gap-4"><div><p className="mb-2 text-xs font-semibold uppercase tracking-[2px] text-muted-foreground">{view === 'Restaurants' ? 'BITLABS MENUCAST' : state?.settings.name || 'BITLABS MENUCAST'}</p><h1 className="text-[27px] font-semibold tracking-[-1px] md:text-[30px]">{view === 'Overview' ? 'A good day to be on display.' : view}</h1><p className="mt-2 text-sm leading-relaxed text-muted-foreground">{{ Restaurants: 'Every restaurant you manage, each with its own screens and content.', Overview: 'Your menus, your moments. All your screens in one place.', Screens: 'A clear view of every screen in your restaurant.', 'Media library': 'Everything you need to make your screens look delicious.', Playlists: 'Put your best content on repeat.', 'Business hours': 'Open for business. Quiet when you’re not.', Settings: 'Make this workspace your own.' }[view]}</p></div>{view === 'Restaurants' && <Button className="h-9 text-xs" onClick={() => setAddOpen(true)}><Plus/>Add restaurant</Button>}{view !== 'Settings' && view !== 'Business hours' && view !== 'Restaurants' && <div className="flex gap-2">{view === 'Overview' && <Button variant="outline" className="h-9 bg-white text-xs" onClick={() => setUploadOpen(true)}><UploadCloud/>Upload media</Button>}<Button className="h-9 text-xs" onClick={() => view === 'Media library' ? setUploadOpen(true) : view === 'Playlists' ? setPlaylistEditor('new') : setScreenEditor('new')}><Plus/>{view === 'Media library' ? 'Upload media' : view === 'Playlists' ? 'Create playlist' : 'Connect screen'}</Button></div>}</div>
-        {error && <Alert variant="destructive"><CircleHelp/><AlertTitle>{error.includes('Supabase setup') ? 'Finish your Supabase setup' : 'Workspace unavailable'}</AlertTitle><AlertDescription className="break-words">{error}<div className="mt-3 flex gap-2"><Button variant="outline" size="sm" onClick={() => void refresh()}>Try again</Button><Button variant="outline" size="sm" onClick={() => { location.href = '/login'; }}>Sign in</Button></div></AlertDescription></Alert>}
-        {!state && !error && <div className="space-y-5"><Skeleton className="h-48 w-full rounded-xl"/><div className="grid grid-cols-2 gap-5 lg:grid-cols-4">{[1,2,3,4].map(n => <Skeleton key={n} className="h-28 rounded-xl"/>)}</div></div>}
-        {state && <>
-          {view === 'Overview' && <>
-            <section className="relative grid min-h-[225px] items-center gap-8 overflow-hidden rounded-2xl border border-[#111111] bg-[#111111] px-7 text-white py-8 md:grid-cols-[1fr_0.85fr] md:px-9"><div className="relative z-10"><Badge variant="outline" className="mb-4 border-white/15 bg-white/5 text-xs tracking-wider text-white/80"><span className="size-1.5 rounded-full bg-[#FE4E00]"/>LOCAL-FIRST. ALWAYS READY.</Badge><h2 className="text-3xl font-medium leading-tight tracking-[-1.3px] text-white md:text-[37px]">Great food deserves<br/>a great first impression.</h2><p className="mt-3 max-w-sm text-xs leading-relaxed text-white/60">Turn your screens into your restaurant’s best storyteller.<br className="hidden lg:block"/> Upload. Arrange. Let it play.</p><Button variant="link" className="mt-4 h-auto p-0 text-xs text-[#FE4E00]" onClick={() => navigate('Playlists')}>Make your first playlist <ArrowRight className="size-3.5"/></Button></div><div className="relative mx-auto hidden w-full max-w-[360px] md:block"><div className="rounded-[10px] border-[6px] border-[#1f1f1f] bg-[#1f1f1f] shadow-xl"><img src="/demo/morning.svg" alt="A breakfast menu displayed on a restaurant screen" className="aspect-video w-full rounded-sm"/><div className="flex h-3 items-center justify-center"><span className="size-1 rounded-full bg-[#FE4E00]"/></div></div><div className="mx-auto h-5 w-5 bg-[#1f1f1f]"/><div className="mx-auto h-1.5 w-24 rounded-full bg-[#1f1f1f]"/><Badge className="absolute -bottom-2 -left-5 gap-1.5 border border-white/10 bg-[#111111] px-3 py-2 text-xs font-normal text-white/80 shadow-sm"><ShieldCheck className="size-3.5"/>Designed for offline playback</Badge></div></section>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[{ label: 'Connected screens', value: state.screens.length, note: `${online} online right now`, icon: Monitor, color: '#fff1ea' }, { label: 'Media in your library', value: state.media.length, note: `${state.media.filter(m => m.type === 'video').length} videos · ${state.media.filter(m => m.type === 'image').length} images`, icon: ImageIcon, color: '#fff1ea' }, { label: 'Your playlists', value: state.playlists.length, note: `${state.playlists.filter(p => p.publishedAt).length} published playlists`, icon: ListVideo, color: '#fff1ea' }, { label: 'Content downloaded', value: `${countReady}/${state.screens.length}`, note: 'Screens reporting current content', icon: CloudDownload, color: '#fff1ea' }].map(metric => <Card key={metric.label} className="gap-0 py-5 shadow-none"><CardContent className="px-5"><div className="flex items-center justify-between gap-2"><p className="text-xs font-medium text-muted-foreground">{metric.label}</p><span className="rounded-lg p-2" style={{ background: metric.color }}><metric.icon className="size-4 text-[#FE4E00]"/></span></div><p className="mt-2 text-[30px] font-semibold tracking-[-1px]">{metric.value}</p><p className="mt-2 text-xs text-muted-foreground">{metric.note}</p></CardContent></Card>)}</div>
-            <div className="grid items-start gap-6 xl:grid-cols-[1fr_300px]"><Card className="gap-0 overflow-hidden py-0 shadow-none"><CardHeader className="flex flex-row items-center justify-between border-b px-6 py-5"><div><CardTitle className="text-sm">Your screens</CardTitle><CardDescription className="mt-1 text-xs">A little peace of mind, at a glance.</CardDescription></div><Button variant="ghost" size="sm" className="text-xs" onClick={() => navigate('Screens')}>View all<ArrowUpRight className="size-3"/></Button></CardHeader><ScreenTable screens={state.screens.slice(0,4)} total={state.screens.length} statuses={statuses} actions={screenActions}/></Card><Card className="gap-4 py-5 shadow-none"><CardHeader className="px-5"><CardTitle className="text-sm">Latest activity</CardTitle></CardHeader><CardContent className="space-y-5 px-5">{state.activity.slice(0,4).map((item,i) => <div key={item.id} className="flex gap-3"><span className={`mt-1.5 block size-2 shrink-0 rounded-full ${i === 0 ? 'bg-primary' : 'bg-stone-300'}`}/><div><p className="text-xs leading-relaxed">{item.text}</p><p className="mt-1.5 text-xs text-muted-foreground">{timeAgo(item.at)}</p></div></div>)}</CardContent></Card></div>
-            <section><div className="mb-4 flex items-center justify-between"><div><h2 className="text-sm font-semibold">Fresh from your library</h2><p className="mt-1 text-xs text-muted-foreground">Your next great screen moment is already here.</p></div><Button variant="ghost" className="text-xs" onClick={() => navigate('Media library')}>Browse library<ArrowUpRight className="size-3"/></Button></div><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{state.media.slice(0,3).map(mediaCard)}</div></section>
+      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b bg-card px-5 md:px-8">
+        <div className="flex min-w-0 items-center gap-3"><SidebarTrigger/><Separator orientation="vertical" className="!h-8"/>{restaurantName ? <span className="truncate text-xs font-medium">{restaurantName}</span> : <Skeleton className="h-3 w-28"/>}</div>
+        <div className="flex items-center gap-3">
+          {account ? <><Badge variant="outline" className="hidden gap-1.5 py-1.5 text-xs sm:flex">{account.mode === 'cloud' ? <Cloud className="size-3"/> : <HardDrive className="size-3"/>}{account.mode === 'cloud' ? 'Cloud workspace' : 'Local workspace'}</Badge><Button variant="outline" className="h-8 text-xs" disabled={signingOut} onClick={() => void signOut()}>{signingOut ? <Loader2 className="size-3.5 animate-spin"/> : account.email ? <LogOut className="size-3.5"/> : <LogIn className="size-3.5"/>}{account.email ? 'Sign out' : 'Sign in'}</Button></>
+            : error ? <Button variant="outline" className="h-8 text-xs" onClick={() => location.assign('/login')}><LogIn className="size-3.5"/>Sign in</Button> : <Skeleton className="h-8 w-24"/>}
+        </div>
+      </header>
+      {!online && <div role="status" className="flex shrink-0 items-center gap-2 border-b border-amber-200 bg-amber-50 px-5 py-2 text-xs text-amber-900 animate-in fade-in-0 slide-in-from-top-2 md:px-8"><WifiOff className="size-3.5 shrink-0"/>You’re offline. Showing what was last loaded; changes need a connection. Your screens keep playing.</div>}
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto"><main className="mx-auto w-full max-w-[1600px] p-5 md:p-8 lg:p-10">
+        <div key={`${view}-${workspace?.restaurantId || ''}`} className="space-y-7 animate-in fade-in-0 duration-200">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div><h1 className="text-[27px] font-semibold tracking-[-1px] md:text-[30px]">{view === 'Overview' ? 'A good day to be on display.' : view}</h1><p className="mt-2 text-sm leading-relaxed text-muted-foreground">{SUBTITLES[view]}</p></div>
+            {view === 'Restaurants' && <Button className="h-9 text-xs" disabled={!account} onClick={addRestaurant}><Plus/>Add restaurant</Button>}
+            {view !== 'Settings' && view !== 'Business hours' && view !== 'Restaurants' && <div className="flex gap-2">{view === 'Overview' && <Button variant="outline" className="h-9 bg-card text-xs" disabled={!state} onClick={() => setUploadOpen(true)}><UploadCloud/>Upload media</Button>}<Button className="h-9 text-xs" disabled={!state} onClick={() => view === 'Media library' ? setUploadOpen(true) : view === 'Playlists' ? setPlaylistEditor('new') : setScreenEditor('new')}><Plus/>{addLabel}</Button></div>}
+          </div>
+          {/* With data on screen a failed refresh is a quiet note; without data it explains how to recover. */}
+          {error && online && (state
+            ? <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"><span>Couldn’t refresh just now. {signedOut ? error.message : 'Showing the last loaded data.'}</span><Button variant="outline" size="sm" onClick={() => signedOut ? location.assign('/login') : void refresh()}>{signedOut ? 'Sign in' : 'Try again'}</Button></div>
+            : <Alert variant="destructive"><CircleHelp/><AlertTitle>{error.message.includes('Supabase setup') ? 'Finish your Supabase setup' : signedOut ? 'Please sign in' : 'Workspace unavailable'}</AlertTitle><AlertDescription className="break-words">{error.message}<div className="mt-3 flex gap-2"><Button variant="outline" size="sm" onClick={() => void refresh()}>Try again</Button>{signedOut && <Button size="sm" onClick={() => location.assign('/login')}>Sign in</Button>}</div></AlertDescription></Alert>)}
+          {!state && !error && <ViewSkeleton view={view}/>}
+          {state && <>
+            {view === 'Overview' && <>
+              <Overview state={state} statuses={statuses} navigate={navigate} steps={{
+                upload: { label: 'Upload media', run: () => setUploadOpen(true) },
+                playlist: { label: 'Create playlist', run: () => setPlaylistEditor('new') },
+                publish: { label: 'Open playlists', run: () => navigate('Playlists') },
+                connect: { label: state.screens.length ? 'View screens' : 'Connect screen', run: () => state.screens.length ? navigate('Screens') : setScreenEditor('new') },
+              }}/>
+              <div className="grid items-start gap-6 xl:grid-cols-[1fr_300px]"><Card className="gap-0 overflow-hidden py-0 shadow-none"><CardHeader className="block border-b px-6 py-5"><SectionHeading title="Your screens" text="A little peace of mind, at a glance." link="View all" onClick={() => navigate('Screens')}/></CardHeader><ScreenTable screens={state.screens.slice(0, 4)} total={state.screens.length} statuses={statuses} actions={screenActions} isBusy={screenBusy}/></Card><Activity state={state}/></div>
+              <section className="space-y-4"><SectionHeading title="Fresh from your library" text="Your next great screen moment is already here." link="Browse library" onClick={() => navigate('Media library')}/><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{library.slice(0, 3).map(mediaCard)}</div></section>
+              <OfflineNote/>
+            </>}
+            {view === 'Screens' && <Card className="gap-0 overflow-hidden py-0 shadow-none">{!!state.screens.length && <CardHeader className="flex flex-col items-start justify-between gap-3 border-b p-5 sm:flex-row sm:items-center"><Tabs value={screenFilter} onValueChange={setScreenFilter}><TabsList><TabsTrigger value="all">All screens</TabsTrigger><TabsTrigger value="online">Online</TabsTrigger><TabsTrigger value="offline">Offline</TabsTrigger></TabsList></Tabs><SearchBox value={search} change={setSearch} placeholder="Find a screen…"/></CardHeader>}<ScreenTable screens={screens} total={state.screens.length} statuses={statuses} actions={screenActions} isBusy={screenBusy}/>{!screens.length && !!state.screens.length && <NoResults what="screens" query={search.trim()} clear={clearSearch}/>}</Card>}
+            {view === 'Media library' && (!library.length
+              ? <Empty icon={FolderOpen} title="Room for something delicious" text="Upload images and videos, then add them to a playlist." action={<Button onClick={() => setUploadOpen(true)}><Plus/>Upload media</Button>}/>
+              : <><div className="flex flex-wrap items-center justify-between gap-4"><Tabs value={mediaFilter} onValueChange={setMediaFilter}><TabsList><TabsTrigger value="all">All media</TabsTrigger><TabsTrigger value="image">Images</TabsTrigger><TabsTrigger value="video">Videos</TabsTrigger></TabsList></Tabs><SearchBox value={search} change={setSearch} placeholder="Search your library…"/></div>{media.length ? <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{media.map(mediaCard)}</div> : <NoResults what="media" query={search.trim()} clear={clearSearch}/>}<p className="text-xs text-muted-foreground">{formatBytes(library.reduce((sum, item) => sum + item.size, 0))} in your library · Files download to each assigned screen before playback.</p></>)}
+            {view === 'Playlists' && (!playlists.length
+              ? <Empty icon={ListVideo} title="Start a new rotation" text="Choose your media, put it in order, and send it to your screens." action={<Button onClick={() => setPlaylistEditor('new')}><Plus/>Create playlist</Button>}/>
+              : <><SearchBox value={search} change={setSearch} placeholder="Find a playlist…"/>{foundPlaylists.length ? <PlaylistsView state={state} playlists={foundPlaylists} publishing={id => busyWith('publish', id)} edit={setPlaylistEditor} publish={playlist => void publish(playlist)} remove={playlist => askRemoveFile('deletePlaylist', playlist.id, playlist.name, playlistRemovalBlock(state, playlist.id))}/> : <NoResults what="playlists" query={search.trim()} clear={clearSearch}/>}</>)}
+            {view === 'Restaurants' && <RestaurantsView restaurants={account?.restaurants || []} currentId={account?.restaurantId || ''} open={switchTo} add={addRestaurant} remove={setRemoveTarget}/>}
+            {view === 'Business hours' && <ScheduleEditor schedule={state.schedule} draft={draft} onDraft={value => setHoursDraft(value && { restaurantId: workspace!.restaurantId, value })} busy={busyWith('saveSchedule')} save={value => action({ type: 'saveSchedule', schedule: value }, 'Hours saved and queued for every screen.').then(() => buzz())}/>}
+            {view === 'Settings' && <SettingsPanel key={`${workspace!.restaurantId}-${state.settings.name}`} state={state} workspace={workspace!} busy={busyWith('saveSettings')} save={name => action({ type: 'saveSettings', name }, 'Changes saved')} signOut={() => void signOut()} signingOut={signingOut}/>}
           </>}
-          {view === 'Screens' && <Card className="gap-0 overflow-hidden py-0 shadow-none"><CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b p-5 sm:flex-row"><Tabs value={screenFilter} onValueChange={setScreenFilter}><TabsList><TabsTrigger value="all">All screens</TabsTrigger><TabsTrigger value="online">Online</TabsTrigger><TabsTrigger value="offline">Offline</TabsTrigger></TabsList></Tabs><SearchBox value={search} change={setSearch} placeholder="Find a screen…"/></CardHeader><ScreenTable screens={screens} total={state.screens.length} statuses={statuses} actions={screenActions}/>{!screens.length && !!state.screens.length && <p className="p-8 text-center text-sm text-muted-foreground">No screens match your search.</p>}</Card>}
-          {view === 'Media library' && <><div className="flex flex-wrap items-center justify-between gap-4"><Tabs value={mediaFilter} onValueChange={setMediaFilter}><TabsList className="bg-white"><TabsTrigger value="all">All media</TabsTrigger><TabsTrigger value="image">Images</TabsTrigger><TabsTrigger value="video">Videos</TabsTrigger></TabsList></Tabs><SearchBox value={search} change={setSearch} placeholder="Search your library…"/></div><div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{media.map(mediaCard)}</div>{!media.length && <Empty icon={FolderOpen} title="Room for something delicious" text="Upload images and videos, then add them to a playlist." action={<Button onClick={() => setUploadOpen(true)}><Plus/>Upload media</Button>}/>}<p className="text-xs text-muted-foreground">{formatBytes(state.media.reduce((sum,item) => sum + item.size,0))} in your library · Files download to each assigned screen before playback.</p></>}
-          {view === 'Playlists' && <><SearchBox value={search} change={setSearch} placeholder="Find a playlist…"/><div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">{state.playlists.filter(p => p.name.toLowerCase().includes(search.toLowerCase())).map(playlist => { const first = state.media.find(m => m.id === playlist.items[0]?.mediaId); return <Card key={playlist.id} className="gap-0 overflow-hidden py-0 shadow-none"><div className="relative aspect-video bg-[#f1eeea]">{first?.type === 'image' ? <img src={mediaUrl(first)} alt="" className="h-full w-full object-cover"/> : <div className="flex h-full items-center justify-center"><ListVideo className="size-12 text-[#b5aca3]"/></div>}<Badge className="absolute bottom-3 left-3 bg-white text-stone-700">{playlist.items.length} items</Badge></div><CardContent className="space-y-4 p-5"><div className="flex items-start justify-between gap-3"><div><h3 className="text-sm font-semibold">{playlist.name}</h3><p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{playlist.description || 'Your content, on repeat.'}</p></div><Badge variant="secondary" className="text-xs">{playlist.publishedAt && playlist.updatedAt === playlist.publishedAt ? `Published v${playlist.version}` : 'Draft'}</Badge></div><div className="flex items-center gap-4 text-xs text-muted-foreground"><span className="flex items-center gap-1"><Monitor className="size-3"/>{state.screens.filter(s => s.playlistId === playlist.id).length} screens</span><span className="flex items-center gap-1"><Clock3 className="size-3"/>{playlist.items.filter(i => state.media.find(m => m.id === i.mediaId)?.type === 'image').reduce((sum,i) => sum + i.duration,0)}s images + full videos</span></div><Separator/><div className="flex gap-2"><Button variant="outline" className="flex-1 text-xs" onClick={() => setPlaylistEditor(playlist)}>Edit playlist</Button><Button className="text-xs" disabled={busy || !playlist.items.length} onClick={() => run({ type: 'publish', id: playlist.id }, 'Published. Screens will download the new version.')}><Radio/>Publish</Button><Button variant="ghost" size="icon" aria-label={`Delete ${playlist.name}`} onClick={() => askDelete('deletePlaylist', playlist.id, playlist.name)}><Trash2 className="size-3.5"/></Button></div></CardContent></Card>; })}</div>{!state.playlists.length && <Empty icon={ListVideo} title="Start a new rotation" text="Choose your media, put it in order, and send it to your screens." action={<Button onClick={() => setPlaylistEditor('new')}><Plus/>Create playlist</Button>}/>}</>}
-          {view === 'Restaurants' && <RestaurantsView restaurants={workspace?.restaurants || []} currentId={workspace?.restaurantId || ''} open={switchTo} add={() => setAddOpen(true)} remove={setRemoveTarget}/>}
-          {view === 'Business hours' && <ScheduleEditor key={`${workspace?.restaurantId}-${JSON.stringify(state.schedule)}`} schedule={state.schedule} busy={busy} save={value => action({ type: 'saveSchedule', schedule: value }, 'Hours saved and queued for every screen.')}/>}
-          {view === 'Settings' && <SettingsPanel key={workspace?.restaurantId} state={state} workspace={workspace!} busy={busy} save={name => action({ type: 'saveSettings', name })}/>}
-        </>}
-        </main></div>
-      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t bg-background px-5 py-3 text-xs text-muted-foreground md:px-8"><span>Made for the moments that bring people together.</span><span>Bitlabs<span className="text-primary">.</span> MenuCast</span></footer>
+        </div>
+      </main></div>
     </SidebarInset>
-    <AddRestaurantDialog open={addOpen} busy={busy} close={() => setAddOpen(false)} create={async name => { await enterRestaurant(() => restaurantCall('create', { name }), `Added ${name}`, 'Overview'); setAddOpen(false); }}/>
-    <Dialog open={!!removeTarget} onOpenChange={open => !open && setRemoveTarget(null)}><DialogContent><DialogHeader><DialogTitle>Remove {removeTarget?.name}?</DialogTitle><DialogDescription>This permanently deletes its {removeTarget?.media} media files, {removeTarget?.playlists} playlists and {removeTarget?.screens} screens. Connected screens keep playing downloaded content until cleared on the device, but can no longer update.</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" onClick={() => setRemoveTarget(null)}>Cancel</Button><Button variant="destructive" disabled={busy} onClick={() => { if (removeTarget) void enterRestaurant(() => restaurantCall('delete', { id: removeTarget.id }), 'Restaurant removed', 'Restaurants').then(() => setRemoveTarget(null)).catch(() => {}); }}>Remove restaurant</Button></DialogFooter></DialogContent></Dialog>
-    <UploadDialog mode={workspace?.mode} open={uploadOpen} close={() => setUploadOpen(false)} refresh={refresh}/>
-    {state && screenEditor && <ScreenDialog screen={screenEditor} state={state} busy={busy} close={() => setScreenEditor(null)} save={async value => { if (typeof value.pairCode === 'string') { await pairScreen(value); setScreenEditor(null); return; } const result = await action(value, screenEditor === 'new' ? 'Screen created. Open its link on your TV.' : 'Screen updated'); setScreenEditor(null); if (result.token) setConnection(result.token); }}/>}
-    {state && playlistEditor && <PlaylistDialog playlist={playlistEditor} state={state} busy={busy} close={() => setPlaylistEditor(null)} save={async value => { await action(value, 'Draft saved. Publish when you’re ready.'); setPlaylistEditor(null); }}/>}
-    <Dialog open={!!preview} onOpenChange={open => !open && setPreview(null)}><DialogContent className="sm:max-w-4xl"><DialogHeader><DialogTitle>{preview?.name}</DialogTitle><DialogDescription>Media preview · TV playback uses downloaded copies.</DialogDescription></DialogHeader>{preview && (preview.type === 'video' ? <video className="max-h-[65vh] w-full rounded-lg bg-black" src={mediaUrl(preview)} controls autoPlay muted playsInline/> : <img className="max-h-[65vh] w-full rounded-lg object-contain" src={mediaUrl(preview)} alt={preview.name}/>)}</DialogContent></Dialog>
-    <Dialog open={!!connection} onOpenChange={open => !open && setConnection('')}><DialogContent className="sm:max-w-lg"><DialogHeader><DialogTitle>Your screen is ready to connect</DialogTitle><DialogDescription>Open this private link on the TV. The first download needs internet. Keep the link private; it grants access to this screen’s content.</DialogDescription></DialogHeader><Label htmlFor="connection-link">Screen connection link</Label><Input id="connection-link" readOnly value={typeof location !== 'undefined' ? `${location.origin}/player/#key=${connection}` : ''}/><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => { void navigator.clipboard.writeText(`${location.origin}/player/#key=${connection}`).then(() => toast.success('Link copied'), () => toast.error('Copy the link from the field above.')); }}><Copy/>Copy link</Button><Button onClick={() => window.open(`/player/#key=${connection}`, '_blank', 'noopener,noreferrer')}><Monitor/>Open player here</Button></div><Alert><ShieldCheck/><AlertDescription>{workspace?.mode === 'local' ? 'Local mode works on this computer. For another TV, sign in to the cloud workspace and deploy over HTTPS.' : 'Use HTTPS on the TV for offline caching. Enter fullscreen after opening the player.'}</AlertDescription></Alert></DialogContent></Dialog>
-    <Dialog open={!!confirmAction} onOpenChange={open => !open && setConfirmAction(null)}><DialogContent><DialogHeader><DialogTitle>{confirmAction?.title}</DialogTitle><DialogDescription>{confirmAction?.description}</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" onClick={() => setConfirmAction(null)}>Cancel</Button><Button variant={confirmAction?.destructive ? 'destructive' : 'default'} disabled={busy} onClick={() => { if (confirmAction) void confirm(confirmAction); }}>{confirmAction?.label}</Button></DialogFooter></DialogContent></Dialog>
-    <Dialog open={helpOpen} onOpenChange={setHelpOpen}><DialogContent className="sm:max-w-lg"><DialogHeader><DialogTitle>From your kitchen to every screen</DialogTitle><DialogDescription>A simple setup. A player designed to keep going.</DialogDescription></DialogHeader><div className="space-y-5 py-3">{[['01','Upload your content','Add JPG, PNG, WebP, MP4, or WebM files to your media library.'],['02','Build your playlist','Choose an order and image durations. Videos play to the end.'],['03','Connect your screen','Create a screen and open its private connection link on the TV.'],['04','Download once. Keep playing.','Each screen verifies downloads before switching playlists. Saved hours control its black screen offline.']].map(([n,title,text]) => <div className="flex gap-4" key={n}><span className="text-sm font-semibold text-primary">{n}</span><div><h3 className="text-sm font-medium">{title}</h3><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{text}</p></div></div>)}</div><Alert><CircleHelp/><AlertDescription>Browser storage can be cleared by the device. Test offline restart and extended playback on your TV. Fullscreen and autoplay may need a remote click.</AlertDescription></Alert></DialogContent></Dialog>
+    <AddRestaurantDialog open={addOpen} busy={busyWith('restaurant-create')} close={() => setAddOpen(false)} create={async name => { await enterRestaurant('create', { name }, `Added ${name}`, () => { setAddOpen(false); navigate('Overview'); }); }}/>
+    <Dialog open={!!removeTarget} onOpenChange={open => { if (!open && !saving) setRemoveTarget(null); }}><DialogContent><DialogHeader><DialogTitle className="break-words leading-snug">Remove {removeTarget?.name}?</DialogTitle><DialogDescription>This permanently deletes its {removeTarget?.media} media files, {removeTarget?.playlists} playlists and {removeTarget?.screens} screens. Connected screens keep playing downloaded content until cleared on the device, but can no longer update.</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" disabled={saving} onClick={() => setRemoveTarget(null)}>Cancel</Button><Button variant="destructive" disabled={saving} onClick={() => { if (removeTarget) void enterRestaurant('delete', { id: removeTarget.id }, 'Restaurant removed').then(() => setRemoveTarget(null)).catch(() => {}); }}>{removeTarget && busyWith('restaurant-delete', removeTarget.id) && <Loader2 className="animate-spin"/>}Remove restaurant</Button></DialogFooter></DialogContent></Dialog>
+    <UploadDialog mode={account?.mode} open={uploadOpen} close={() => setUploadOpen(false)} refresh={refresh}/>
+    {state && screenEditor && <ScreenDialog screen={screenEditor} state={state} busy={saving} close={() => setScreenEditor(null)} save={saveScreen}/>}
+    {state && playlistEditor && <PlaylistDialog playlist={playlistEditor} state={state} busy={saving} close={() => setPlaylistEditor(null)} save={savePlaylist} uploader={(open, close) => <UploadDialog mode={account?.mode} open={open} close={close} refresh={refresh}/>}/>}
+    <PreviewDialog media={preview} close={() => setPreview(null)}/>
+    <ConnectionDialog token={connection} mode={account?.mode} close={() => setConnection('')}/>
+    <ConfirmDialog request={confirmation} busy={confirming} close={() => setConfirmation(null)}/>
+    <HelpDialog open={helpOpen} change={setHelpOpen}/>
   </SidebarProvider>;
 }
-function SearchBox({ value, change, placeholder }: { value: string; change: (value: string) => void; placeholder: string }) { return <div className="relative w-full sm:w-64"><Search className="absolute left-3 top-2.5 size-3.5 text-muted-foreground"/><Input aria-label={placeholder} value={value} onChange={e => change(e.target.value)} placeholder={placeholder} className="h-9 bg-white pl-9 text-xs"/></div>; }
-function Empty({ icon: Icon, title, text, action }: { icon: typeof Monitor; title: string; text: string; action: React.ReactNode }) { return <Card className="items-center py-14 text-center shadow-none"><Icon className="size-9 text-muted-foreground"/><CardTitle className="text-base">{title}</CardTitle><CardDescription className="max-w-sm px-5 text-xs">{text}</CardDescription>{action}</Card>; }
+function SearchBox({ value, change, placeholder }: { value: string; change: (value: string) => void; placeholder: string }) {
+  return <div className="relative w-full sm:w-64">
+    <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"/>
+    <Input aria-label={placeholder} value={value} onChange={e => change(e.target.value)} placeholder={placeholder} className="h-9 bg-card px-9 text-xs"/>
+    {value && <Button variant="ghost" size="icon-xs" aria-label="Clear search" className="absolute right-1.5 top-1/2 -translate-y-1/2" onClick={() => change('')}><X/></Button>}
+  </div>;
+}

@@ -16,5 +16,5 @@ const mp4box = await transform(await readFile(new URL('../node_modules/mp4box/di
 await writeFile(new URL('mp4box.js', out), banner + mp4box.code);
 const css = await transform(await readFile(new URL('player.css', src), 'utf8'), { loader: 'css', target, minify: false });
 await writeFile(new URL('player.css', out), banner + css.code);
-for (const file of ['index.html', 'manifest.webmanifest', 'icon.svg']) await copyFile(new URL(file, src), new URL(file, out));
+for (const file of ['index.html', 'manifest.webmanifest', 'icon.svg', 'logo.png']) await copyFile(new URL(file, src), new URL(file, out));
 console.log(`Player built for ${target}.`);

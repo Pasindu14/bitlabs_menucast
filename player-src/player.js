@@ -2,7 +2,7 @@ import './polyfills.js';
 import { isBusinessOpen, restartWindowKey } from './schedule.js';
 const $ = id => document.getElementById(id);
 const MEDIA = 'menucast-media-v1';
-const video = $('video'), image = $('image'), stage = $('stage'), main = $('main'), strip = $('strip'), track = $('track');
+const video = $('video'), stage = $('stage'), main = $('main'), strip = $('strip'), track = $('track');
 let active = null, pending = null, previous = null, index = 0, current = null, timer = null, quietTimer = null;
 let syncing = false, transitioning = false, stopped = true, persistent = false, cachedCount = 0, lastError = '', db, cache, lastProgress = Date.now(), lastTime = -1, status = 'Starting';
 let shellWaiting = 0, shellRegistration = null, restartDue = 0;
@@ -12,6 +12,9 @@ let staged = null, failedVersion = '', failures = 0, retryAt = 0, revoked = fals
 const RETRY_FIRST = 15000, RETRY_MAX = 10 * 60 * 1000;
 // stop() bumps the epoch so a playback step that is still loading knows it was cancelled.
 let epoch = 0, activating = Promise.resolve();
+// Two picture layers: the next one is decoded behind the current one, then fades in over it.
+let front = $('image'), back = $('imageNext'), fadeTimer = null, disarmTimer = null;
+const FADE_MS = 350;
 let live = false, lastSync = 0, connecting = false, socket = null, socketTimer = null, socketRetry = 0, socketRef = 0, heartbeatTimer = null;
 let token = localStorage.getItem('menucast-screen-key') || '';
 const incoming = new URLSearchParams(location.hash.slice(1)).get('key');
@@ -28,7 +31,11 @@ async function fullscreen() { try { const root = document.documentElement; await
 $('fullscreen').onclick = fullscreen;
 $('details').onclick = () => { $('diagnostics').hidden = false; updateDetails(); };
 $('closeDetails').onclick = () => { $('diagnostics').hidden = true; wake(); };
-$('disconnect').onclick = async () => { if (!confirm('Disconnect this screen and remove its downloaded content?')) return; stop(); localStorage.removeItem('menucast-screen-key'); await put('playlists', null); await put('tokenHash', null); await caches.delete(MEDIA); location.reload(); };
+function disarm() { clearTimeout(disarmTimer); disarmTimer = null; $('disconnect').textContent = 'Disconnect'; }
+$('disconnect').onclick = async () => {
+  if (!disarmTimer) { $('disconnect').textContent = 'Press again to remove content'; disarmTimer = setTimeout(disarm, 5000); wake(); return; }
+  disarm(); stop(); localStorage.removeItem('menucast-screen-key'); await put('playlists', null); await put('tokenHash', null); await caches.delete(MEDIA); location.reload();
+};
 $('connect').onsubmit = event => { event.preventDefault(); const value = $('token').value.trim(); if (!/^[a-f0-9]{64}$/.test(value)) { message('Enter the 64-character screen key from your dashboard.'); return; } localStorage.setItem('menucast-screen-key', value); location.reload(); };
 ['pointermove','pointerdown','keydown'].forEach(event => window.addEventListener(event, wake));
 ['pointerdown','keydown'].forEach(event => window.addEventListener(event, () => {
@@ -36,7 +43,35 @@ $('connect').onsubmit = event => { event.preventDefault(); const value = $('toke
 }));
 document.addEventListener('fullscreenchange', () => { $('fullscreen').textContent = document.fullscreenElement ? 'Fullscreen active' : 'Enter fullscreen'; });
 $('startPlayback').onclick = () => { video.muted = active?.muted ?? true; void video.play().then(() => { clearTimeout(timer); status = 'Playing'; lastError = ''; $('startPlayback').hidden = true; }).catch(() => {}); };
-function stop() { epoch++; $('startPlayback').hidden = true; stopStrip(); clearTimeout(timer); timer = null; video.pause(); video.removeAttribute('src'); video.load(); video.hidden = true; image.hidden = true; image.removeAttribute('src'); current = null; stopped = true; }
+function stop() { epoch++; $('startPlayback').hidden = true; stopStrip(); clearTimeout(timer); timer = null; releaseVideo(); hideStills(); current = null; stopped = true; }
+function releaseVideo() { video.pause(); video.removeAttribute('src'); video.load(); video.hidden = true; }
+function clearStill(still) { still.classList.remove('on'); still.classList.remove('top'); still.hidden = true; still.removeAttribute('src'); }
+function hideStills() { clearTimeout(fadeTimer); clearStill(front); clearStill(back); }
+// A decode that never settles (seen on old TVs) must not freeze the playlist.
+function decoded(still) {
+  if (!still.decode) return Promise.resolve(true);
+  return Promise.race([still.decode().then(() => true, () => still.complete && still.naturalWidth > 0), sleep(8000).then(() => false)]);
+}
+// The old picture or video frame stays until the new picture is ready, so there is never a black flash.
+async function showStill(item, mine) {
+  const incoming = back, outgoing = front;
+  clearTimeout(fadeTimer);
+  clearStill(incoming); incoming.style.objectFit = active.fit; incoming.src = mediaKey(item);
+  const ready = await decoded(incoming);
+  if (mine !== epoch || !ready) return false;
+  front = incoming; back = outgoing;
+  outgoing.classList.remove('top'); incoming.classList.add('top'); incoming.hidden = false;
+  void incoming.offsetWidth; // Apply the starting opacity before fading in.
+  incoming.classList.add('on');
+  fadeTimer = setTimeout(() => { clearStill(outgoing); releaseVideo(); }, FADE_MS);
+  return true;
+}
+// Pictures sit above the video until it is really playing, then fade away.
+function revealVideo() {
+  // A late event from an earlier video must not hide the picture that replaced it.
+  if (front.hidden || !current || current.type !== 'video') return;
+  front.classList.remove('on'); clearTimeout(fadeTimer); fadeTimer = setTimeout(hideStills, FADE_MS);
+}
 // Layouts: the main zone plays items one by one; the strip is an independent image carousel.
 const SPEEDS = { slow: 40, medium: 80, fast: 140 };
 function mainItems(layout) { return layout.type === 'fullscreen' ? active.items : layout.type === 'carousel' ? [] : active.items.filter(item => item.type === 'video'); }
@@ -115,6 +150,8 @@ async function swapPlaylist() {
   previous = active; active = next; index = 0;
   if (pending === next) pending = null;
   await cleanup();
+  // Tell the dashboard right away instead of at the next 30-second report.
+  void heartbeat();
 }
 async function cleanup() {
   const keep = new Set([...(active?.items || []), ...(previous?.items || []), ...(pending?.items || []), ...(staged?.items || [])].map(mediaKey));
@@ -136,16 +173,16 @@ async function advance() {
   if (!active.items.length) { stop(); return; }
   const layout = active.layout || { type: 'fullscreen' }; applyLayout(layout);
   const list = mainItems(layout);
-  if (!list.length) { clearTimeout(timer); video.pause(); video.removeAttribute('src'); video.load(); video.hidden = true; image.hidden = true; current = null; status = 'Playing'; timer = setTimeout(next, 15000); return; }
+  if (!list.length) { clearTimeout(timer); releaseVideo(); hideStills(); current = null; status = 'Playing'; timer = setTimeout(next, 15000); return; }
   const item = list[index++ % list.length]; current = item; lastProgress = Date.now(); lastTime = -1;
-  image.style.objectFit = active.fit; video.style.objectFit = active.fit; video.muted = active.muted;
+  video.style.objectFit = active.fit; video.muted = active.muted;
   // A lone video repeats natively; reloading it every cycle leaves a visible pause.
   video.loop = item.type === 'video' && list.length === 1;
   const cached = await cache.match(mediaKey(item));
   if (mine !== epoch) return;
   if (!cached) { lastError = `Cached file missing: ${item.name}`; status = 'Cache incomplete'; timer = setTimeout(next, 5000); return; }
   if (item.type === 'video') {
-    video.hidden = false; image.hidden = true; image.removeAttribute('src');
+    video.hidden = false;
     // Some TV media players cannot read the cached file through the service worker (media error 4).
     // Fall back to a blob copy, then to feeding the cached bytes through Media Source, and only then to streaming online.
     // A mode is remembered as unusable only when a later mode worked, so one bad file cannot disable the cache.
@@ -164,7 +201,7 @@ async function advance() {
     }
     probing = false;
     if (!failure) {
-      clearTimeout(timer); status = 'Playing'; $('startPlayback').hidden = true;
+      clearTimeout(timer); status = 'Playing'; $('startPlayback').hidden = true; revealVideo();
       if (sourceMode !== 'cache') lastError = `Playing via ${{ blob: 'memory copy', mse: 'media source', stream: 'ONLINE stream (needs internet)' }[sourceMode]}. Tried: ${trail.join('; ')}`.slice(0, 290);
     }
     else {
@@ -175,14 +212,16 @@ async function advance() {
       if (failure.name === 'NotAllowedError') { $('startPlayback').hidden = false; $('startPlayback').focus(); }
     }
   } else {
-    video.pause(); video.removeAttribute('src'); video.load(); video.hidden = true;
-    image.src = mediaKey(item); image.hidden = false; status = 'Playing';
+    const shown = await showStill(item, mine);
+    if (mine !== epoch) return;
+    if (!shown) { lastError = 'Image could not be displayed.'; timer = setTimeout(next, 3000); return; }
+    status = 'Playing';
     timer = setTimeout(next, item.duration * 1000);
     const following = list[index % list.length]; if (following?.type === 'image') { const preload = new Image(); preload.src = mediaKey(following); }
   }
 }
 // Playback was stopped (closing time, disconnect, immediate update) while this video was still loading.
-function abandon() { probing = false; video.pause(); video.removeAttribute('src'); video.load(); video.hidden = true; }
+function abandon() { probing = false; releaseVideo(); }
 const sourceModes = ['cache', 'blob', 'mse', 'stream']; let sourceMode = 'cache', probing = false, blobUrl = '';
 const BAD_KEY = 'menucast-bad-modes-1', BAD_FOR = 24 * 3600 * 1000;
 function badModes() { try { return JSON.parse(localStorage.getItem(BAD_KEY) || '{}'); } catch { return {}; } }
@@ -258,9 +297,9 @@ function unsupportedReason() {
   const decodes = video.canPlayType('video/mp4; codecs="avc1.4d4028, mp4a.40.2"');
   return decodes ? `Video stream could not be loaded (media error ${code}, H.264 supported).` : `This device cannot decode H.264 MP4 (media error ${code}). The webOS simulator cannot; try a real TV.`;
 }
+video.onplaying = revealVideo;
 video.onended = () => { void next(); };
 video.onerror = () => { if (!video.getAttribute('src') || stopped || probing) return; lastError = 'Video format unsupported or playback failed.'; clearTimeout(timer); timer = setTimeout(next, 3000); };
-image.onerror = () => { if (stopped) return; lastError = 'Image could not be displayed.'; clearTimeout(timer); timer = setTimeout(next, 3000); };
 function evaluateSchedule() {
   if (!active) return;
   let open;
@@ -294,6 +333,7 @@ async function sync(urgent) {
     cachedCount = manifest.items.length - missing.length;
     for (const item of missing) {
       message(`Downloading ${cachedCount + 1} of ${manifest.items.length}: ${item.name}`);
+      showDownload(cachedCount / manifest.items.length);
       const source = await fetch(`/api/device/media-url/${encodeURIComponent(item.id)}`, { headers: auth(), cache: 'no-store', signal: AbortSignal.timeout(15000) });
       const location = await source.json(); if (!source.ok) throw new Error(location.error || `Could not locate ${item.name}.`);
       const file = await fetch(location.url, { headers: location.direct ? {} : auth(), cache: 'no-store', signal: AbortSignal.timeout(600000) });
@@ -302,6 +342,7 @@ async function sync(urgent) {
       if (buffer.byteLength !== item.size || await digest(buffer) !== item.sha256) throw new Error(`Verification failed for ${item.name}. Current playlist is preserved.`);
       await cache.put(mediaKey(item), new Response(buffer, { headers: { 'Content-Type': item.mime, 'Content-Length': String(item.size), 'Accept-Ranges': 'bytes' } }));
       cachedCount++;
+      showDownload(cachedCount / manifest.items.length);
     }
     pending = manifest; staged = null; failedVersion = ''; failures = 0; lastError = '';
     if (stopped || !active) { await activate(); evaluateSchedule(); }
@@ -315,8 +356,9 @@ async function sync(urgent) {
     if (!active) { $('setup').hidden = false; message(lastError); }
     await cleanup().catch(() => {});
   }
-  finally { syncing = false; updateDetails(); }
+  finally { syncing = false; $('download').hidden = true; updateDetails(); }
 }
+function showDownload(fraction) { $('download').hidden = false; $('downloadBar').style.width = `${Math.round(fraction * 100)}%`; }
 function updateDetails() {
   $('connection').textContent = `${!navigator.onLine ? 'Offline' : revoked ? 'Disconnected' : 'Online'} · ${status}`;
   $('diagnosticText').textContent = `Screen: ${active?.screenName || 'Not connected'}\nPlaylist: ${active?.playlistName || 'None'}\nState: ${status}\nMedia: ${cachedCount}/${active?.items.length || 0} downloaded\nStorage: ${persistent ? 'Persistent permission granted' : 'Best effort; browser may clear data'}\nLast issue: ${lastError || 'None'}\nUpdates: ${live ? 'live push connected' : 'checked every 15 seconds'}`;
@@ -368,6 +410,8 @@ async function startPairing() {
 }
 async function boot() {
   if (location.pathname === '/player') { location.replace('/player/'); return; }
+  // Nothing to disconnect until this screen has a key.
+  $('disconnect').hidden = !token;
   if (!window.isSecureContext || !('serviceWorker' in navigator) || !('caches' in window)) { message('Offline playback needs HTTPS (or localhost) and a browser supporting service workers. Use a supported browser or a packaged webOS player.'); $('connect').hidden = true; return; }
   try {
     db = await openDB(); cache = await caches.open(MEDIA);

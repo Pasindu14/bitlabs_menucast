@@ -3,7 +3,7 @@ import "./polyfills.js";
 import { isBusinessOpen, restartWindowKey } from "./schedule.js";
 const $ = (id) => document.getElementById(id);
 const MEDIA = "menucast-media-v1";
-const video = $("video"), image = $("image"), stage = $("stage"), main = $("main"), strip = $("strip"), track = $("track");
+const video = $("video"), stage = $("stage"), main = $("main"), strip = $("strip"), track = $("track");
 let active = null, pending = null, previous = null, index = 0, current = null, timer = null, quietTimer = null;
 let syncing = false, transitioning = false, stopped = true, persistent = false, cachedCount = 0, lastError = "", db, cache, lastProgress = Date.now(), lastTime = -1, status = "Starting";
 let shellWaiting = 0, shellRegistration = null, restartDue = 0;
@@ -11,6 +11,8 @@ let stripKey = null, stripToken = 0, stripAnim = null, stripTimer = null;
 let staged = null, failedVersion = "", failures = 0, retryAt = 0, revoked = false;
 const RETRY_FIRST = 15e3, RETRY_MAX = 10 * 60 * 1e3;
 let epoch = 0, activating = Promise.resolve();
+let front = $("image"), back = $("imageNext"), fadeTimer = null, disarmTimer = null;
+const FADE_MS = 350;
 let live = false, lastSync = 0, connecting = false, socket = null, socketTimer = null, socketRetry = 0, socketRef = 0, heartbeatTimer = null;
 let token = localStorage.getItem("menucast-screen-key") || "";
 const incoming = new URLSearchParams(location.hash.slice(1)).get("key");
@@ -74,8 +76,19 @@ $("closeDetails").onclick = () => {
   $("diagnostics").hidden = true;
   wake();
 };
+function disarm() {
+  clearTimeout(disarmTimer);
+  disarmTimer = null;
+  $("disconnect").textContent = "Disconnect";
+}
 $("disconnect").onclick = async () => {
-  if (!confirm("Disconnect this screen and remove its downloaded content?")) return;
+  if (!disarmTimer) {
+    $("disconnect").textContent = "Press again to remove content";
+    disarmTimer = setTimeout(disarm, 5e3);
+    wake();
+    return;
+  }
+  disarm();
   stop();
   localStorage.removeItem("menucast-screen-key");
   await put("playlists", null);
@@ -123,14 +136,58 @@ function stop() {
   stopStrip();
   clearTimeout(timer);
   timer = null;
+  releaseVideo();
+  hideStills();
+  current = null;
+  stopped = true;
+}
+function releaseVideo() {
   video.pause();
   video.removeAttribute("src");
   video.load();
   video.hidden = true;
-  image.hidden = true;
-  image.removeAttribute("src");
-  current = null;
-  stopped = true;
+}
+function clearStill(still) {
+  still.classList.remove("on");
+  still.classList.remove("top");
+  still.hidden = true;
+  still.removeAttribute("src");
+}
+function hideStills() {
+  clearTimeout(fadeTimer);
+  clearStill(front);
+  clearStill(back);
+}
+function decoded(still) {
+  if (!still.decode) return Promise.resolve(true);
+  return Promise.race([still.decode().then(() => true, () => still.complete && still.naturalWidth > 0), sleep(8e3).then(() => false)]);
+}
+async function showStill(item, mine) {
+  const incoming2 = back, outgoing = front;
+  clearTimeout(fadeTimer);
+  clearStill(incoming2);
+  incoming2.style.objectFit = active.fit;
+  incoming2.src = mediaKey(item);
+  const ready = await decoded(incoming2);
+  if (mine !== epoch || !ready) return false;
+  front = incoming2;
+  back = outgoing;
+  outgoing.classList.remove("top");
+  incoming2.classList.add("top");
+  incoming2.hidden = false;
+  void incoming2.offsetWidth;
+  incoming2.classList.add("on");
+  fadeTimer = setTimeout(() => {
+    clearStill(outgoing);
+    releaseVideo();
+  }, FADE_MS);
+  return true;
+}
+function revealVideo() {
+  if (front.hidden || !current || current.type !== "video") return;
+  front.classList.remove("on");
+  clearTimeout(fadeTimer);
+  fadeTimer = setTimeout(hideStills, FADE_MS);
 }
 const SPEEDS = { slow: 40, medium: 80, fast: 140 };
 function mainItems(layout) {
@@ -262,6 +319,7 @@ async function swapPlaylist() {
   index = 0;
   if (pending === next2) pending = null;
   await cleanup();
+  void heartbeat();
 }
 async function cleanup() {
   const keep = new Set([...(active == null ? void 0 : active.items) || [], ...(previous == null ? void 0 : previous.items) || [], ...(pending == null ? void 0 : pending.items) || [], ...(staged == null ? void 0 : staged.items) || []].map(mediaKey));
@@ -306,11 +364,8 @@ async function advance() {
   const list = mainItems(layout);
   if (!list.length) {
     clearTimeout(timer);
-    video.pause();
-    video.removeAttribute("src");
-    video.load();
-    video.hidden = true;
-    image.hidden = true;
+    releaseVideo();
+    hideStills();
     current = null;
     status = "Playing";
     timer = setTimeout(next, 15e3);
@@ -320,7 +375,6 @@ async function advance() {
   current = item;
   lastProgress = Date.now();
   lastTime = -1;
-  image.style.objectFit = active.fit;
   video.style.objectFit = active.fit;
   video.muted = active.muted;
   video.loop = item.type === "video" && list.length === 1;
@@ -334,8 +388,6 @@ async function advance() {
   }
   if (item.type === "video") {
     video.hidden = false;
-    image.hidden = true;
-    image.removeAttribute("src");
     let failure = new Error("No playable source");
     probing = true;
     const trail = [], failed = [];
@@ -367,6 +419,7 @@ async function advance() {
       clearTimeout(timer);
       status = "Playing";
       $("startPlayback").hidden = true;
+      revealVideo();
       if (sourceMode !== "cache") lastError = `Playing via ${{ blob: "memory copy", mse: "media source", stream: "ONLINE stream (needs internet)" }[sourceMode]}. Tried: ${trail.join("; ")}`.slice(0, 290);
     } else {
       lastError = (failure.name === "NotAllowedError" ? "Playback needs permission. Press a remote key or click the screen." : failure.name === "NotSupportedError" ? unsupportedReason() : `Video could not start (${failure.name}).`) + ` Tried: ${trail.join("; ")}`;
@@ -379,12 +432,13 @@ async function advance() {
       }
     }
   } else {
-    video.pause();
-    video.removeAttribute("src");
-    video.load();
-    video.hidden = true;
-    image.src = mediaKey(item);
-    image.hidden = false;
+    const shown = await showStill(item, mine);
+    if (mine !== epoch) return;
+    if (!shown) {
+      lastError = "Image could not be displayed.";
+      timer = setTimeout(next, 3e3);
+      return;
+    }
     status = "Playing";
     timer = setTimeout(next, item.duration * 1e3);
     const following = list[index % list.length];
@@ -396,10 +450,7 @@ async function advance() {
 }
 function abandon() {
   probing = false;
-  video.pause();
-  video.removeAttribute("src");
-  video.load();
-  video.hidden = true;
+  releaseVideo();
 }
 const sourceModes = ["cache", "blob", "mse", "stream"];
 let sourceMode = "cache", probing = false, blobUrl = "";
@@ -541,18 +592,13 @@ function unsupportedReason() {
   const decodes = video.canPlayType('video/mp4; codecs="avc1.4d4028, mp4a.40.2"');
   return decodes ? `Video stream could not be loaded (media error ${code}, H.264 supported).` : `This device cannot decode H.264 MP4 (media error ${code}). The webOS simulator cannot; try a real TV.`;
 }
+video.onplaying = revealVideo;
 video.onended = () => {
   void next();
 };
 video.onerror = () => {
   if (!video.getAttribute("src") || stopped || probing) return;
   lastError = "Video format unsupported or playback failed.";
-  clearTimeout(timer);
-  timer = setTimeout(next, 3e3);
-};
-image.onerror = () => {
-  if (stopped) return;
-  lastError = "Image could not be displayed.";
   clearTimeout(timer);
   timer = setTimeout(next, 3e3);
 };
@@ -603,6 +649,7 @@ async function sync(urgent) {
     cachedCount = manifest.items.length - missing.length;
     for (const item of missing) {
       message(`Downloading ${cachedCount + 1} of ${manifest.items.length}: ${item.name}`);
+      showDownload(cachedCount / manifest.items.length);
       const source = await fetch(`/api/device/media-url/${encodeURIComponent(item.id)}`, { headers: auth(), cache: "no-store", signal: AbortSignal.timeout(15e3) });
       const location2 = await source.json();
       if (!source.ok) throw new Error(location2.error || `Could not locate ${item.name}.`);
@@ -612,6 +659,7 @@ async function sync(urgent) {
       if (buffer.byteLength !== item.size || await digest(buffer) !== item.sha256) throw new Error(`Verification failed for ${item.name}. Current playlist is preserved.`);
       await cache.put(mediaKey(item), new Response(buffer, { headers: { "Content-Type": item.mime, "Content-Length": String(item.size), "Accept-Ranges": "bytes" } }));
       cachedCount++;
+      showDownload(cachedCount / manifest.items.length);
     }
     pending = manifest;
     staged = null;
@@ -641,8 +689,13 @@ async function sync(urgent) {
     });
   } finally {
     syncing = false;
+    $("download").hidden = true;
     updateDetails();
   }
+}
+function showDownload(fraction) {
+  $("download").hidden = false;
+  $("downloadBar").style.width = `${Math.round(fraction * 100)}%`;
 }
 function updateDetails() {
   $("connection").textContent = `${!navigator.onLine ? "Offline" : revoked ? "Disconnected" : "Online"} · ${status}`;
@@ -753,6 +806,7 @@ async function boot() {
     location.replace("/player/");
     return;
   }
+  $("disconnect").hidden = !token;
   if (!window.isSecureContext || !("serviceWorker" in navigator) || !("caches" in window)) {
     message("Offline playback needs HTTPS (or localhost) and a browser supporting service workers. Use a supported browser or a packaged webOS player.");
     $("connect").hidden = true;

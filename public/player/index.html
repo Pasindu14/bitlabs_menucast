@@ -1,12 +1,13 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#080a09"><meta name="referrer" content="no-referrer"><title>Bitlabs MenuCast · Player</title><link rel="manifest" href="/player/manifest.webmanifest"><link rel="stylesheet" href="/player/player.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111111"><meta name="referrer" content="no-referrer"><title>Bitlabs MenuCast · Player</title><link rel="manifest" href="/player/manifest.webmanifest"><link rel="stylesheet" href="/player/player.css"></head>
 <body>
-  <main id="stage" aria-label="Menu board"><div id="main"><img id="image" alt="Restaurant menu" hidden><video id="video" playsinline muted preload="auto" hidden></video></div><div id="strip" hidden><div id="track"></div></div></main>
+  <main id="stage" aria-label="Menu board"><div id="main"><img id="image" class="still" alt="Restaurant menu" hidden><img id="imageNext" class="still" alt="Restaurant menu" hidden><video id="video" playsinline muted preload="auto" hidden></video></div><div id="strip" hidden><div id="track"></div></div></main>
   <section id="setup" class="panel">
-    <div class="brand"><span class="mark">▥</span><span>bitlabs<span class="brand-sub">MenuCast</span></span></div>
+    <div class="brand"><img class="mark" src="/player/logo.png" alt=""><span>Bitlabs<span class="dot">.</span><span class="brand-sub">MenuCast</span></span></div>
     <p class="eyebrow">YOUR MENU. EVERY SCREEN.</p><h1>Give this screen<br>something delicious.</h1>
     <div id="pairing" hidden><p class="eyebrow">PAIRING CODE</p><div id="pairCode" aria-live="polite">······</div></div>
     <p id="message">Open a screen connection link from your admin dashboard, or paste its screen key below.</p>
+    <div id="download" role="progressbar" aria-label="Download progress" hidden><div id="downloadBar"></div></div>
     <details id="manual"><summary>Use a screen key instead</summary><form id="connect"><label for="token">Screen key</label><input id="token" autocomplete="off" placeholder="Paste your screen key" required><button type="submit">Connect screen →</button></form></details>
     <p class="note">First download needs internet. Keep this browser open for scheduled playback.</p>
   </section>
