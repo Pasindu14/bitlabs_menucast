@@ -9,16 +9,26 @@ let syncing = false, transitioning = false, stopped = true, persistent = false, 
 let shellWaiting = 0, shellRegistration = null, restartDue = 0;
 let stripKey = null, stripToken = 0, stripAnim = null, stripTimer = null;
 let staged = null, failedVersion = "", failures = 0, retryAt = 0, revoked = false;
+let held = null, misses = 0;
 const RETRY_FIRST = 15e3, RETRY_MAX = 10 * 60 * 1e3;
 let epoch = 0, activating = Promise.resolve();
 let front = $("image"), back = $("imageNext"), fadeTimer = null, disarmTimer = null;
 const FADE_MS = 350;
 let live = false, lastSync = 0, connecting = false, socket = null, socketTimer = null, socketRetry = 0, socketRef = 0, heartbeatTimer = null;
-let token = localStorage.getItem("menucast-screen-key") || "";
+const KEY = "menucast-screen-key", NEXT_KEY = "menucast-next-key";
+let token = localStorage.getItem(KEY) || "";
+function offerKey(key) {
+  if (token && key !== token) {
+    localStorage.setItem(NEXT_KEY, key);
+    return;
+  }
+  token = key;
+  localStorage.setItem(KEY, key);
+  localStorage.removeItem(NEXT_KEY);
+}
 const incoming = new URLSearchParams(location.hash.slice(1)).get("key");
 if (incoming) {
-  token = incoming;
-  localStorage.setItem("menucast-screen-key", token);
+  offerKey(incoming);
   history.replaceState(null, "", location.pathname);
 }
 const mediaKey = (item) => `/player/media/${item.sha256}`;
@@ -90,7 +100,8 @@ $("disconnect").onclick = async () => {
   }
   disarm();
   stop();
-  localStorage.removeItem("menucast-screen-key");
+  localStorage.removeItem(KEY);
+  localStorage.removeItem(NEXT_KEY);
   await put("playlists", null);
   await put("tokenHash", null);
   await caches.delete(MEDIA);
@@ -103,7 +114,7 @@ $("connect").onsubmit = (event) => {
     message("Enter the 64-character screen key from your dashboard.");
     return;
   }
-  localStorage.setItem("menucast-screen-key", value);
+  offerKey(value);
   location.reload();
 };
 ["pointermove", "pointerdown", "keydown"].forEach((event) => window.addEventListener(event, wake));
@@ -216,9 +227,10 @@ function applyLayout(layout) {
     void startStrip(layout, active.items.filter((item) => item.type === "image"));
   }
 }
-async function startStrip(layout, images) {
-  const mine = stripToken;
-  if (!images.length) return;
+async function startStrip(layout, wanted) {
+  const mine = stripToken, images = [];
+  for (const item of wanted) if (await cache.match(mediaKey(item))) images.push(item);
+  if (mine !== stripToken || !images.length) return;
   const vertical = layout.type === "video-left" || layout.type === "video-right";
   strip.className = layout.carousel === "slide" ? "slide" : vertical ? "vertical" : "horizontal";
   strip.style.setProperty("--fit", active.fit);
@@ -317,12 +329,16 @@ async function swapPlaylist() {
   previous = active;
   active = next2;
   index = 0;
+  held = null;
+  misses = 0;
+  stripKey = null;
   if (pending === next2) pending = null;
   await cleanup();
   void heartbeat();
 }
 async function cleanup() {
-  const keep = new Set([...(active == null ? void 0 : active.items) || [], ...(previous == null ? void 0 : previous.items) || [], ...(pending == null ? void 0 : pending.items) || [], ...(staged == null ? void 0 : staged.items) || []].map(mediaKey));
+  if (!active && !pending && !staged) return;
+  const keep = new Set([active, previous, pending, staged, held].reduce((all, list) => all.concat((list == null ? void 0 : list.items) || []), []).map(mediaKey));
   for (const req of await cache.keys()) if (!keep.has(new URL(req.url).pathname)) await cache.delete(req);
 }
 async function next() {
@@ -383,9 +399,16 @@ async function advance() {
   if (!cached) {
     lastError = `Cached file missing: ${item.name}`;
     status = "Cache incomplete";
-    timer = setTimeout(next, 5e3);
+    const nothing = ++misses >= list.length;
+    if (nothing) misses = 0;
+    if (nothing && !cachedCount) {
+      $("setup").hidden = false;
+      message("The downloaded content is missing. Connect to the internet to restore it.");
+    }
+    timer = setTimeout(next, nothing ? 5e3 : 0);
     return;
   }
+  misses = 0;
   if (item.type === "video") {
     video.hidden = false;
     let failure = new Error("No playable source");
@@ -407,6 +430,7 @@ async function advance() {
       if (mine !== epoch) return abandon();
       if (!failure) {
         sourceMode = mode;
+        markGood(mode);
         failed.forEach(markBad);
         break;
       }
@@ -462,20 +486,29 @@ function badModes() {
     return {};
   }
 }
-function markBad(mode) {
-  if (mode === "stream") return;
-  const bad = badModes();
-  bad[mode] = Date.now();
+function saveBadModes(bad) {
   try {
     localStorage.setItem(BAD_KEY, JSON.stringify(bad));
   } catch {
   }
 }
+function markBad(mode) {
+  if (mode === "stream") return;
+  const bad = badModes();
+  bad[mode] = Date.now();
+  saveBadModes(bad);
+}
+function markGood(mode) {
+  const bad = badModes();
+  if (!bad[mode]) return;
+  delete bad[mode];
+  saveBadModes(bad);
+}
 function playOrder() {
   const forced = new URLSearchParams(location.search).get("mode");
   if (sourceModes.indexOf(forced) >= 0) return [forced];
-  const bad = badModes();
-  return sourceModes.filter((mode) => mode === "stream" || !(bad[mode] && Date.now() - bad[mode] < BAD_FOR));
+  const bad = badModes(), trusted = sourceModes.filter((mode) => mode === "stream" || !(bad[mode] && Date.now() - bad[mode] < BAD_FOR));
+  return trusted.concat(sourceModes.filter((mode) => trusted.indexOf(mode) < 0));
 }
 const msePatience = () => new Promise((resolve) => setTimeout(() => {
   const error = new Error("Media Source did not start");
@@ -621,11 +654,32 @@ function evaluateSchedule() {
     void next();
   }
 }
+async function adoptNextKey() {
+  const key = localStorage.getItem(NEXT_KEY);
+  if (!key) return false;
+  try {
+    const response = await fetch("/api/device/manifest", { headers: { Authorization: `Bearer ${key}` }, cache: "no-store", signal: AbortSignal.timeout(15e3) });
+    if (response.status === 401) {
+      localStorage.removeItem(NEXT_KEY);
+      lastError = "The new screen key was not accepted. This screen keeps its current content.";
+      return false;
+    }
+    const body = await response.json();
+    if (!(response.ok && Array.isArray(body.items)) && !(response.status === 404 && body.error)) return false;
+  } catch {
+    return false;
+  }
+  localStorage.setItem(KEY, key);
+  localStorage.removeItem(NEXT_KEY);
+  location.reload();
+  return true;
+}
 async function sync(urgent) {
   if (syncing || !token || !navigator.onLine) return;
   syncing = true;
   lastSync = Date.now();
   try {
+    if (await adoptNextKey()) return;
     const response = await fetch("/api/device/manifest", { headers: auth(), cache: "no-store", signal: AbortSignal.timeout(15e3) });
     const manifest = await response.json();
     revoked = response.status === 401;
@@ -680,7 +734,7 @@ async function sync(urgent) {
       failedVersion = staged.version;
       retryAt = Date.now() + Math.min(RETRY_MAX, RETRY_FIRST * 2 ** Math.min(failures++, 8));
     }
-    if (error.name === "QuotaExceededError") staged = null;
+    if (error.name === "QuotaExceededError" && active) staged = null;
     if (!active) {
       $("setup").hidden = false;
       message(lastError);
@@ -801,6 +855,11 @@ async function startPairing() {
     }
   }
 }
+async function countCached(playlist) {
+  let count = 0;
+  for (const item of playlist.items) if (await cache.match(mediaKey(item))) count++;
+  return count;
+}
 async function boot() {
   if (location.pathname === "/player") {
     location.replace("/player/");
@@ -818,6 +877,8 @@ async function boot() {
     const registration = await navigator.serviceWorker.register("/player/sw.js", { scope: "/player/" });
     await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller) await new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }));
+    navigator.serviceWorker.register("/player-alias-sw.js", { scope: "/player" }).catch(() => {
+    });
     watchShell(registration);
     registration.update().catch(() => {
     });
@@ -841,29 +902,19 @@ async function boot() {
     active = (stored == null ? void 0 : stored.active) || null;
     previous = (stored == null ? void 0 : stored.previous) || null;
     if (active) {
-      for (const item of active.items) if (await cache.match(mediaKey(item))) cachedCount++;
-      if (cachedCount === active.items.length) {
-        evaluateSchedule();
-      } else {
+      cachedCount = await countCached(active);
+      if (cachedCount < active.items.length) {
         lastError = "Some local files are missing. Reconnect to repair the download.";
-        let fallbackReady = !!previous;
-        for (const item of (previous == null ? void 0 : previous.items) || []) if (!await cache.match(mediaKey(item))) fallbackReady = false;
-        if (fallbackReady) {
+        const older = previous ? await countCached(previous) : 0;
+        if (older && (older === previous.items.length || !cachedCount)) {
+          held = active;
           active = previous;
           previous = null;
-          cachedCount = active.items.length;
-          await put("playlists", { active, previous: null });
-          evaluateSchedule();
-        } else {
-          message(lastError);
-          active = null;
+          cachedCount = older;
         }
       }
+      evaluateSchedule();
     }
-    await sync();
-    await heartbeat();
-    updateDetails();
-    wake();
     setInterval(() => {
       evaluateSchedule();
       checkRestart();
@@ -895,6 +946,10 @@ async function boot() {
         void sync();
       }
     });
+    updateDetails();
+    wake();
+    await sync();
+    await heartbeat();
   } catch (error) {
     message(`Player could not start: ${error.message}`);
   }

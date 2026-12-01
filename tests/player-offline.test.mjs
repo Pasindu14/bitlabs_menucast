@@ -1,0 +1,157 @@
+// Boots the real player source in a fake TV and checks what survives without a network.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { createHash, webcrypto } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+
+const source = await readFile(new URL('../player-src/player.js', import.meta.url), 'utf8');
+const hooks = `
+globalThis.player = { sync, playOrder, advance, state: () => ({ active, stopped, status, lastError }) };`;
+const bundle = (await build({
+  stdin: { contents: source + hooks, resolveDir: fileURLToPath(new URL('../player-src/', import.meta.url)), loader: 'js' },
+  bundle: true, write: false, format: 'iife', logLevel: 'silent',
+})).outputFiles[0].text;
+
+const settle = async () => { for (let i = 0; i < 60; i++) await new Promise(resolve => setImmediate(resolve)); };
+const sha = text => createHash('sha256').update(text).digest('hex');
+const OLD = 'a'.repeat(64), NEW = 'b'.repeat(64);
+const media = (id, type = 'image') => ({ id, name: id, type, mime: type === 'video' ? 'video/mp4' : 'image/png', size: id.length, sha256: sha(id), duration: 10 });
+const manifest = (version, items) => ({ version, items, schedule: { enabled: false }, fit: 'contain', muted: true });
+const key = item => `/player/media/${item.sha256}`;
+const offline = async () => { throw new TypeError('Failed to fetch'); };
+const reply = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
+
+/** `stored` is what a previous run left on the TV. */
+async function boot({ stored, files = [], token = OLD, hash = '', fetch = offline, local = {} } = {}) {
+  const elements = new Map(), timers = [], intervals = [], registrations = [];
+  const saved = new Map(Object.entries({ tokenHash: sha(token), playlists: stored }));
+  const storage = new Map(Object.entries({ 'menucast-screen-key': token, ...local }));
+  const cached = new Map(files.map(item => [key(item), new Response(item.id)]));
+  let reloads = 0, wiped = 0;
+  const element = () => ({
+    hidden: false, textContent: '', value: '', style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {} }, dataset: {}, paused: true, src: '', complete: true, naturalWidth: 1,
+    pause() {}, load() {}, focus() {}, replaceChildren() {}, append() {}, removeAttribute(name) { this[name] = ''; }, getAttribute(name) { return this[name]; }, addEventListener() {}, canPlayType: () => 'probably', play() { return Promise.resolve(); }, decode: () => Promise.resolve(),
+  });
+  const $ = id => { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); };
+  $('setup').hidden = false;
+  const db = { transaction: () => { const tx = { objectStore: () => ({
+    put: (value, name) => { saved.set(name, value); setImmediate(() => tx.oncomplete?.()); },
+    get: name => { const request = {}; setImmediate(() => { request.result = saved.get(name); request.onsuccess?.(); }); return request; },
+  }) }; return tx; } };
+  const cache = {
+    match: async name => cached.get(name)?.clone(), put: async (name, response) => { cached.set(name, response); },
+    keys: async () => [...cached.keys()].map(name => ({ url: `https://tv.test${name}` })), delete: async request => cached.delete(new URL(request.url).pathname),
+  };
+  const calls = [];
+  const sandbox = {
+    console, URL, URLSearchParams, Response, TextEncoder, crypto: webcrypto, AbortSignal, Image: class { decode() { return Promise.resolve(); } },
+    setTimeout: (fn, delay) => { timers.push({ fn, delay }); return timers.length; }, clearTimeout: id => { if (timers[id - 1]) timers[id - 1].cleared = true; },
+    setInterval: (fn, delay) => { intervals.push({ fn, delay }); return intervals.length; }, clearInterval() {},
+    indexedDB: { open: () => { const request = {}; setImmediate(() => { request.result = db; request.onsuccess(); }); return request; } },
+    caches: { open: async () => cache, delete: async () => { wiped++; cached.clear(); } },
+    window: { isSecureContext: true, addEventListener() {} }, document: { getElementById: $, addEventListener() {}, body: element(), documentElement: element(), head: element() },
+    navigator: { onLine: true, storage: { estimate: async () => ({ quota: 1e9, usage: 0 }), persist: async () => true }, serviceWorker: { controller: {}, ready: Promise.resolve(), addEventListener() {}, register: async (url, options) => { registrations.push({ url, scope: options.scope }); return { addEventListener() {}, update: async () => {} }; } } },
+    location: { hash, search: '', pathname: '/player/', reload: () => { reloads++; } }, history: { replaceState() {} }, performance: { now: () => 0 }, WebSocket: class { send() {} },
+    localStorage: { getItem: name => storage.get(name) ?? null, setItem: (name, value) => storage.set(name, String(value)), removeItem: name => storage.delete(name) },
+    fetch: async (url, init) => { calls.push({ url, auth: init?.headers?.Authorization }); return fetch(url, init); },
+  };
+  sandbox.window.caches = sandbox.caches;
+  vm.runInNewContext(bundle, sandbox);
+  await settle();
+  /** Runs the pending playback timers with this delay, as the clock would. */
+  const play = async delay => { const due = timers.filter(t => !t.cleared && !t.ran && t.delay === delay); for (const timer of due) { timer.ran = true; await timer.fn(); await settle(); } return due.length; };
+  return { player: sandbox.player, cached, saved, storage, intervals, registrations, calls, timers, $, play, sync: async urgent => { await sandbox.player.sync(urgent); await settle(); }, reloads: () => reloads, wiped: () => wiped };
+}
+
+test('one lost file and no server: nothing is deleted and the rest keeps playing', async () => {
+  const items = [media('one'), media('two'), media('three')];
+  const tv = await boot({ stored: { active: manifest('v1', items), previous: null }, files: [items[1], items[2]] });
+  await tv.sync(true);
+  assert.equal(tv.cached.size, 2, 'both remaining files survive failed syncs');
+  assert.equal(tv.player.state().active.version, 'v1');
+  assert.equal(await tv.play(0), 1, 'the missing file is skipped without waiting');
+  assert.equal(tv.player.state().status, 'Playing');
+  assert.equal(await tv.play(10000), 1);
+  assert.equal(tv.player.state().status, 'Playing', 'the next cached file follows');
+});
+
+test('with every file lost the screen says why instead of staying black', async () => {
+  const tv = await boot({ stored: { active: manifest('v1', [media('one')]), previous: null }, files: [] });
+  assert.equal(tv.$('setup').hidden, false);
+  assert.match(tv.$('message').textContent, /missing/i);
+});
+
+test('falling back to the older playlist keeps the newer files for repair', async () => {
+  const old = media('old'), a = media('new-a'), b = media('new-b');
+  const record = { active: manifest('v2', [a, b]), previous: manifest('v1', [old]) };
+  const tv = await boot({ stored: record, files: [old, a] });
+  await tv.sync(true);
+  assert.equal(tv.player.state().active.version, 'v1');
+  assert.equal(tv.cached.size, 2);
+  assert.equal(tv.saved.get('playlists').active.version, 'v2', 'the stored record is not overwritten');
+});
+
+test('a new key opened without a server leaves the key and the content alone', async () => {
+  const item = media('one');
+  const tv = await boot({ stored: { active: manifest('v1', [item]), previous: null }, files: [item], hash: `#key=${NEW}` });
+  assert.equal(tv.wiped(), 0);
+  assert.equal(tv.cached.size, 1);
+  assert.equal(tv.storage.get('menucast-screen-key'), OLD);
+  assert.equal(tv.storage.get('menucast-next-key'), NEW);
+  assert.equal(tv.player.state().status, 'Playing');
+});
+
+test('a refused new key is dropped; an accepted one is adopted', async () => {
+  const item = media('one'), stored = { active: manifest('v1', [item]), previous: null };
+  const server = status => async (url, init) => init.headers.Authorization === `Bearer ${NEW}` ? reply(status === 200 ? manifest('v9', [item]) : { error: 'no' }, status) : reply(manifest('v1', [item]));
+  const refused = await boot({ stored, files: [item], hash: `#key=${NEW}`, fetch: server(401) });
+  assert.equal(refused.storage.get('menucast-screen-key'), OLD);
+  assert.equal(refused.storage.has('menucast-next-key'), false);
+  assert.equal(refused.cached.size, 1);
+  const accepted = await boot({ stored, files: [item], hash: `#key=${NEW}`, fetch: server(200) });
+  assert.equal(accepted.storage.get('menucast-screen-key'), NEW);
+  assert.equal(accepted.reloads(), 1);
+});
+
+test('a captive portal page does not count as an accepted key', async () => {
+  const item = media('one');
+  const portal = async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('<html>'); } });
+  const tv = await boot({ stored: { active: manifest('v1', [item]), previous: null }, files: [item], hash: `#key=${NEW}`, fetch: portal });
+  assert.equal(tv.storage.get('menucast-screen-key'), OLD);
+  assert.equal(tv.cached.size, 1);
+});
+
+test('timers are running while the first download is still going', async () => {
+  const item = media('one'), added = media('two');
+  const hanging = async url => url === '/api/device/manifest' ? reply(manifest('v2', [item, added])) : new Promise(() => {});
+  const tv = await boot({ stored: { active: manifest('v1', [item]), previous: null }, files: [item], fetch: hanging });
+  assert.deepEqual(tv.intervals.map(i => i.delay).sort((a, b) => a - b).filter(d => [1000, 15000, 30000].includes(d)), [1000, 15000, 30000]);
+});
+
+test('video modes flagged as unusable are still tried after streaming', async () => {
+  const now = Date.now();
+  const tv = await boot({ stored: null, local: { 'menucast-bad-modes-1': JSON.stringify({ cache: now, blob: now, mse: now }) } });
+  assert.deepEqual([...tv.player.playOrder()], ['stream', 'cache', 'blob', 'mse']);
+});
+
+test('a flagged mode that works again is trusted again', async () => {
+  const clip = media('clip', 'video'), now = Date.now();
+  const tv = await boot({ stored: { active: manifest('v1', [clip]), previous: null }, files: [clip], local: { 'menucast-bad-modes-1': JSON.stringify({ cache: now, blob: now, mse: now }) } });
+  assert.equal(tv.player.state().status, 'Playing');
+  assert.deepEqual([...tv.player.playOrder()], ['cache', 'stream', 'blob', 'mse']);
+});
+
+test('"/player" without the slash has its own offline redirect', async () => {
+  const tv = await boot({ stored: null });
+  assert.ok(tv.registrations.some(r => r.url === '/player-alias-sw.js' && r.scope === '/player'));
+  const handlers = {};
+  const alias = await readFile(new URL('../public/player-alias-sw.js', import.meta.url), 'utf8');
+  vm.runInNewContext(alias, { URL, Response: { redirect: (location, status) => ({ location, status }) }, self: { location: { origin: 'https://tv.test' }, skipWaiting() {}, addEventListener: (type, fn) => { handlers[type] = fn; } } });
+  const answer = path => { let response; handlers.fetch({ request: { url: `https://tv.test${path}` }, respondWith: value => { response = value; } }); return response; };
+  assert.deepEqual(answer('/player?mode=blob'), { location: '/player/?mode=blob', status: 302 });
+  assert.equal(answer('/player/index.html'), undefined);
+  assert.equal(answer('/players'), undefined);
+});
