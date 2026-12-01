@@ -4,7 +4,7 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   // Local demo uploads pass through the proxy; cloud uploads go straight to Storage.
-  experimental: { proxyClientMaxBodySize: '101mb' },
+  experimental: { proxyClientMaxBodySize: '101mb', agentUpgrade: 'security' },
   partialPrefetching: true,
   skipTrailingSlashRedirect: true,
   async rewrites() { return [{ source: '/player', destination: '/player/index.html' }, { source: '/player/', destination: '/player/index.html' }]; },
