@@ -5,7 +5,7 @@ import path from 'node:path';
 import { activity, AppError, BUCKET, context, createRestaurant, dataRoot, deleteRestaurant, demoFile, detectMime, getStatuses, hash, listRestaurants, MAX_UPLOAD, mutate, notifyScreens, pairCheck, pairClaim, readState, removeStatuses, withRestaurantCookie } from '@/lib/server-store';
 import { applyAction, actionSchema, layoutSchema } from '@/lib/actions';
 import { binary, failure, json, sameOrigin } from '@/lib/http';
-import type { Media } from '@/lib/types';
+import { FITS, type Media } from '@/lib/types';
 
 // The browser may reuse a media redirect until shortly before the signed link expires.
 const SIGNED_URL_SECONDS = 3600;
@@ -49,7 +49,7 @@ export async function POST(request: Request, route: { params: Promise<{ path: st
     }
     if (parts[0] === 'pair') {
       // Connect a TV that is showing a pairing code: create the screen here, then hand its key to the TV.
-      const input = z.object({ code: z.string().min(4).max(12), name: z.string().trim().min(1).max(80), location: z.string().max(100), playlistId: z.string().min(1).max(100), layout: layoutSchema.nullable().optional(), fit: z.enum(['contain', 'cover']), muted: z.boolean() }).parse(await request.json());
+      const input = z.object({ code: z.string().min(4).max(12), name: z.string().trim().min(1).max(80), location: z.string().max(100), playlistId: z.string().min(1).max(100), layout: layoutSchema.nullable().optional(), fit: z.enum(FITS), muted: z.boolean() }).parse(await request.json());
       await pairCheck(ctx, input.code);
       const result = await mutate(ctx, state => applyAction(state, { type: 'createScreen', name: input.name, location: input.location, playlistId: input.playlistId, layout: input.layout, fit: input.fit, muted: input.muted })) as { token: string; screenId: string };
       try { await pairClaim(ctx, input.code, result.token); }

@@ -189,3 +189,41 @@ test('switching playlists reports to the dashboard straight away', async () => {
   await tv.player.activate(); await settle();
   assert.deepEqual(calls, ['/api/device/heartbeat']);
 });
+
+const dual = items => ({ ...manifest('v1', items), layout: { type: 'dual-video' } });
+const wide = media('wide', 'wide-bytes', 'video');
+const tall = { ...media('tall', 'tall-bytes', 'video'), zone: 'side' };
+const drain = async () => { for (let i = 0; i < 20; i++) await settle(); };
+
+test('the wide + vertical layout plays one video on each side', async () => {
+  const tv = harness();
+  tv.player.setup(null, stored());
+  tv.player.set({ active: dual([wide, tall]) });
+  await tv.player.advance(); await drain();
+  assert.match(tv.$('video').src, new RegExp(wide.sha256));
+  assert.match(tv.$('side').src, new RegExp(tall.sha256));
+  assert.equal(tv.$('side').muted, true);
+});
+
+test('a TV that cannot play the second video falls back to one after another', async () => {
+  const tv = harness();
+  tv.player.setup(null, { match: async () => new Response('bytes') });
+  tv.$('side').play = () => Promise.reject(new Error('no decoder'));
+  tv.player.set({ active: dual([wide, tall]) });
+  await tv.player.advance(); await drain();
+  assert.match(tv.player.state().lastError, /two videos/);
+  assert.equal(tv.$('side').hidden, true);
+  await tv.player.advance();
+  assert.match(tv.$('video').src, new RegExp(tall.sha256), 'the vertical video still plays, full screen');
+});
+
+test('a layout fit wins over the screen fit, separately for video and pictures', async () => {
+  const tv = harness();
+  tv.player.setup(null, stored());
+  const layout = { type: 'fullscreen', videoFit: 'fill' };
+  tv.player.set({ active: { ...manifest('v1', [media('clip', 'bytes', 'video'), picture()]), layout } });
+  await tv.player.advance();
+  assert.equal(tv.$('video').style.objectFit, 'fill');
+  await tv.player.advance();
+  assert.equal(tv.$('imageNext').style.objectFit, 'contain');
+});

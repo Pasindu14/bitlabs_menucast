@@ -177,7 +177,7 @@ async function showStill(item, mine) {
   const incoming2 = back, outgoing = front;
   clearTimeout(fadeTimer);
   clearStill(incoming2);
-  incoming2.style.objectFit = active.fit;
+  incoming2.style.objectFit = fitFor("imageFit");
   incoming2.src = mediaKey(item);
   const ready = await decoded(incoming2);
   if (mine !== epoch || !ready) return false;
@@ -200,11 +200,103 @@ function revealVideo() {
   clearTimeout(fadeTimer);
   fadeTimer = setTimeout(hideStills, FADE_MS);
 }
+const fitFor = (kind) => active.layout && active.layout[kind] || active.fit;
 const SPEEDS = { slow: 40, medium: 80, fast: 140 };
+const isSide = (item) => item.type === "video" && item.zone === "side";
 function mainItems(layout) {
-  return layout.type === "fullscreen" ? active.items : layout.type === "carousel" ? [] : active.items.filter((item) => item.type === "video");
+  if (layout.type === "fullscreen") return active.items;
+  if (layout.type === "dual-video") return active.items.filter((item) => !isSide(item));
+  return layout.type === "carousel" ? [] : active.items.filter((item) => item.type === "video");
+}
+const side = $("side");
+let sideTimer = null, sideBlob = "", sideTime = -1, sideProgress = 0, sideBlockedAt = 0;
+const SINGLE_KEY = "menucast-single-video";
+function oneVideoOnly() {
+  const at = Math.max(sideBlockedAt, Number(localStorage.getItem(SINGLE_KEY)) || 0);
+  return at > 0 && Date.now() - at < BAD_FOR;
+}
+function stopSide() {
+  clearTimeout(sideTimer);
+  side.onended = null;
+  side.pause();
+  side.removeAttribute("src");
+  side.load();
+  side.hidden = true;
+  side.classList.remove("incoming");
+  if (sideBlob) {
+    URL.revokeObjectURL(sideBlob);
+    sideBlob = "";
+  }
+}
+function blockSide() {
+  sideBlockedAt = Date.now();
+  try {
+    localStorage.setItem(SINGLE_KEY, String(sideBlockedAt));
+  } catch {
+  }
+  lastError = "This TV could not play two videos at once, so they play one after another.";
+  stopStrip();
+  clearTimeout(timer);
+  timer = setTimeout(next, 0);
+}
+async function startSide(wanted) {
+  const mine = stripToken, clips = [];
+  for (const item of wanted) if (await cache.match(mediaKey(item))) clips.push(item);
+  if (mine !== stripToken || !clips.length) return;
+  strip.className = "side";
+  strip.hidden = false;
+  let at = 0, failed = 0;
+  const show = async () => {
+    if (mine !== stripToken) return;
+    const item = clips[at++ % clips.length];
+    if (at > 1) side.classList.add("incoming");
+    let playing = false;
+    for (const mode of ["cache", "blob"]) {
+      let source = mediaKey(item);
+      if (mode === "blob") {
+        const stored = await cache.match(source);
+        if (!stored) break;
+        const blob = await stored.blob();
+        if (mine !== stripToken) return;
+        if (sideBlob) URL.revokeObjectURL(sideBlob);
+        source = sideBlob = URL.createObjectURL(blob);
+      }
+      side.hidden = false;
+      side.muted = true;
+      side.loop = clips.length === 1;
+      side.style.objectFit = fitFor("videoFit");
+      side.src = source;
+      sideProgress = Date.now();
+      sideTime = -1;
+      playing = await side.play().then(() => true, () => false);
+      if (mine !== stripToken) return;
+      if (playing) break;
+    }
+    if (playing) {
+      failed = 0;
+      void side.offsetWidth;
+      side.classList.remove("incoming");
+      return;
+    }
+    if (++failed >= clips.length) blockSide();
+    else sideTimer = setTimeout(show, 1e3);
+  };
+  side.onended = () => {
+    void show();
+  };
+  await show();
+}
+function checkSide() {
+  if (side.hidden || stopped || probing) return;
+  if (side.currentTime !== sideTime) {
+    sideTime = side.currentTime;
+    sideProgress = Date.now();
+  }
+  const mainFrozen = current && current.type === "video" && status === "Playing" && Date.now() - lastProgress > 8e3;
+  if (mainFrozen || Date.now() - sideProgress > 15e3) blockSide();
 }
 function stopStrip() {
+  stopSide();
   stripToken++;
   stripKey = null;
   clearTimeout(stripTimer);
@@ -221,19 +313,19 @@ function applyLayout(layout) {
     stopStrip();
     return;
   }
-  if (stripKey !== active.version) {
-    stopStrip();
-    stripKey = active.version;
-    void startStrip(layout, active.items.filter((item) => item.type === "image"));
-  }
+  if (stripKey === active.version) return;
+  stopStrip();
+  stripKey = active.version;
+  if (layout.type === "dual-video") void startSide(active.items.filter(isSide));
+  else void startStrip(layout, active.items.filter((item) => item.type === "image"));
 }
 async function startStrip(layout, wanted) {
   const mine = stripToken, images = [];
   for (const item of wanted) if (await cache.match(mediaKey(item))) images.push(item);
   if (mine !== stripToken || !images.length) return;
-  const vertical = layout.type === "video-left" || layout.type === "video-right";
+  const vertical = /-(left|right)$/.test(layout.type);
   strip.className = layout.carousel === "slide" ? "slide" : vertical ? "vertical" : "horizontal";
-  strip.style.setProperty("--fit", active.fit);
+  strip.style.setProperty("--fit", fitFor("imageFit"));
   strip.hidden = false;
   const tile = (item) => {
     const img = new Image();
@@ -375,7 +467,8 @@ async function advance() {
     stop();
     return;
   }
-  const layout = active.layout || { type: "fullscreen" };
+  const chosen = active.layout || { type: "fullscreen" };
+  const layout = chosen.type === "dual-video" && oneVideoOnly() ? { type: "fullscreen" } : chosen;
   applyLayout(layout);
   const list = mainItems(layout);
   if (!list.length) {
@@ -391,7 +484,7 @@ async function advance() {
   current = item;
   lastProgress = Date.now();
   lastTime = -1;
-  video.style.objectFit = active.fit;
+  video.style.objectFit = fitFor("videoFit");
   video.muted = active.muted;
   video.loop = item.type === "video" && list.length === 1;
   const cached = await cache.match(mediaKey(item));
@@ -446,6 +539,11 @@ async function advance() {
       revealVideo();
       if (sourceMode !== "cache") lastError = `Playing via ${{ blob: "memory copy", mse: "media source", stream: "ONLINE stream (needs internet)" }[sourceMode]}. Tried: ${trail.join("; ")}`.slice(0, 290);
     } else {
+      if (layout.type === "dual-video" && !side.hidden && failure.name !== "NotAllowedError") {
+        index--;
+        blockSide();
+        return;
+      }
       lastError = (failure.name === "NotAllowedError" ? "Playback needs permission. Press a remote key or click the screen." : failure.name === "NotSupportedError" ? unsupportedReason() : `Video could not start (${failure.name}).`) + ` Tried: ${trail.join("; ")}`;
       status = "Playback blocked";
       wake();
@@ -924,6 +1022,7 @@ async function boot() {
     setInterval(() => {
       evaluateSchedule();
       checkRestart();
+      checkSide();
       updateDetails();
       if ((current == null ? void 0 : current.type) === "video" && !stopped && !video.paused) {
         if (video.currentTime !== lastTime) {

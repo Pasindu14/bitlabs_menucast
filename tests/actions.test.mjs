@@ -58,6 +58,50 @@ test('split layouts need both a video and an image; used media cannot be deleted
   assert.throws(() => applyAction(state, { type: 'deleteMedia', id: 'photo' }), /Remove this item/);
 });
 
+test('vertical video layouts are accepted and need both a video and an image', () => {
+  for (const type of ['video-portrait-left', 'video-portrait-right']) {
+    const layout = { type, split: 65, carousel: 'slide', speed: 'medium' };
+    assert.equal(layoutSchema.safeParse(layout).success, true);
+    const state = workspace();
+    assert.throws(() => applyAction(state, { ...screen, layout }), /at least one video and one image/);
+    state.playlists[0].items.push({ mediaId: 'clip', duration: 5 });
+    applyAction(state, { ...screen, layout });
+    assert.equal(state.screens.at(-1).manifest.layout.type, type);
+  }
+});
+
+test('the wide + vertical layout keeps each video on its side and needs both sides', () => {
+  const state = workspace();
+  const layout = { type: 'dual-video', split: 65, carousel: 'scroll', speed: 'medium' };
+  const items = [{ mediaId: 'photo', duration: 5 }, { mediaId: 'clip', duration: 5 }];
+  const save = { type: 'savePlaylist', id: 'list', name: 'Menu', description: '', layout, items };
+  applyAction(state, save);
+  assert.throws(() => applyAction(state, { ...screen, layout }), /video on the right side/);
+  const sided = actionSchema.parse({ ...save, items: [items[0], { ...items[1], zone: 'side' }] });
+  applyAction(state, sided);
+  applyAction(state, { ...screen, layout });
+  assert.deepEqual(state.screens.at(-1).manifest.items.map(i => i.zone), [undefined, 'side']);
+  applyAction(state, { ...save, items: [{ ...items[1], zone: 'side' }] });
+  assert.throws(() => applyAction(state, { type: 'publish', id: 'list' }), /something for the left/);
+});
+
+test('a screen can fit, crop or stretch its content', () => {
+  for (const fit of ['contain', 'cover', 'fill']) {
+    const state = workspace();
+    applyAction(state, actionSchema.parse({ ...screen, fit }));
+    assert.equal(state.screens[0].manifest.fit, fit);
+  }
+});
+
+test('a layout keeps its own video and picture fit', () => {
+  const layout = { type: 'fullscreen', split: 65, carousel: 'scroll', speed: 'medium', videoFit: 'fill', imageFit: 'cover' };
+  assert.deepEqual(layoutSchema.parse(layout), layout);
+  assert.equal(layoutSchema.safeParse({ ...layout, videoFit: 'zoom' }).success, false);
+  const state = workspace();
+  applyAction(state, actionSchema.parse({ ...screen, layout }));
+  assert.equal(state.screens[0].manifest.layout.videoFit, 'fill');
+});
+
 test('layouts and actions from the network are validated', () => {
   assert.equal(layoutSchema.safeParse({ type: 'sideways', split: 65, carousel: 'scroll', speed: 'slow' }).success, false);
   assert.equal(layoutSchema.safeParse({ type: 'fullscreen', split: 5, carousel: 'scroll', speed: 'slow' }).success, false);

@@ -1,20 +1,20 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { AppState } from './types';
-import { defaultLayout } from './types';
+import { defaultLayout, FITS } from './types';
 import { activity, AppError, hash, publishScreen } from './server-store';
 import { restartClashMessage } from './restart';
 
 const id = z.string().min(1).max(100);
 const name = z.string().trim().min(1).max(80);
-export const layoutSchema = z.object({ type: z.enum(['fullscreen', 'video-top', 'video-bottom', 'video-left', 'video-right', 'carousel']), split: z.number().int().min(30).max(80), carousel: z.enum(['scroll', 'slide']), speed: z.enum(['slow', 'medium', 'fast']) });
+export const layoutSchema = z.object({ type: z.enum(['fullscreen', 'video-top', 'video-bottom', 'video-left', 'video-right', 'video-portrait-left', 'video-portrait-right', 'dual-video', 'carousel']), split: z.number().int().min(30).max(80), carousel: z.enum(['scroll', 'slide']), speed: z.enum(['slow', 'medium', 'fast']), videoFit: z.enum(FITS).optional(), imageFit: z.enum(FITS).optional() });
 const hours = z.object({ enabled: z.boolean(), open: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), close: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) });
 export const actionSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('savePlaylist'), id: id.optional(), name, description: z.string().max(240), layout: layoutSchema.optional(), items: z.array(z.object({ mediaId: id, duration: z.number().int().min(3).max(3600) })).max(100) }),
+  z.object({ type: z.literal('savePlaylist'), id: id.optional(), name, description: z.string().max(240), layout: layoutSchema.optional(), items: z.array(z.object({ mediaId: id, duration: z.number().int().min(3).max(3600), zone: z.literal('side').optional() })).max(100) }),
   z.object({ type: z.literal('deletePlaylist'), id }),
   z.object({ type: z.literal('publish'), id }),
-  z.object({ type: z.literal('createScreen'), name, location: z.string().max(100), playlistId: id, layout: layoutSchema.nullable().optional(), fit: z.enum(['contain', 'cover']), muted: z.boolean() }),
-  z.object({ type: z.literal('updateScreen'), id, name, location: z.string().max(100), playlistId: id, layout: layoutSchema.nullable().optional(), fit: z.enum(['contain', 'cover']), muted: z.boolean() }),
+  z.object({ type: z.literal('createScreen'), name, location: z.string().max(100), playlistId: id, layout: layoutSchema.nullable().optional(), fit: z.enum(FITS), muted: z.boolean() }),
+  z.object({ type: z.literal('updateScreen'), id, name, location: z.string().max(100), playlistId: id, layout: layoutSchema.nullable().optional(), fit: z.enum(FITS), muted: z.boolean() }),
   z.object({ type: z.literal('pushScreen'), id }),
   z.object({ type: z.literal('rotateScreen'), id }),
   z.object({ type: z.literal('deleteScreen'), id }),

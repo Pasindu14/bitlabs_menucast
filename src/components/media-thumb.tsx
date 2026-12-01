@@ -8,6 +8,23 @@ import { cn } from 'cn';
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`;
 
+// Whether each video is taller than wide, remembered once its size is known.
+const portraitVideos = new Map<string, boolean>();
+/** Reads the size from the file itself, because the thumbnail may not have loaded yet. */
+export function isPortraitVideoFile(item: Media): Promise<boolean> {
+  if (item.type !== 'video') return Promise.resolve(false);
+  const known = portraitVideos.get(item.id);
+  if (known !== undefined) return Promise.resolve(known);
+  return new Promise(resolve => {
+    const probe = document.createElement('video');
+    const finish = (portrait: boolean) => { probe.removeAttribute('src'); probe.load(); resolve(portrait); };
+    probe.preload = 'metadata';
+    probe.onloadedmetadata = () => { const portrait = probe.videoHeight > probe.videoWidth; portraitVideos.set(item.id, portrait); finish(portrait); };
+    probe.onerror = () => finish(false);
+    probe.src = mediaUrl(item);
+  });
+}
+
 /** A video's first moments as its picture. Nothing is requested until it scrolls near the screen. */
 function VideoThumb({ item, showDuration }: { item: Media; showDuration: boolean }) {
   const box = useRef<HTMLDivElement>(null);
@@ -21,7 +38,7 @@ function VideoThumb({ item, showDuration }: { item: Media; showDuration: boolean
   return <div ref={box} className="relative flex h-full w-full items-center justify-center bg-[#1b1b1b]">
     <Film className="size-1/4 max-h-10 max-w-10 text-white/40"/>
     {near && !failed && <video src={`${mediaUrl(item)}#t=0.5`} preload="metadata" muted playsInline aria-hidden tabIndex={-1}
-      onLoadedMetadata={e => setLength(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
+      onLoadedMetadata={e => { const { duration, videoWidth, videoHeight } = e.currentTarget; if (videoWidth) portraitVideos.set(item.id, videoHeight > videoWidth); setLength(Number.isFinite(duration) ? duration : 0); }}
       onLoadedData={() => setReady(true)} onError={() => setFailed(true)}
       className={cn('pointer-events-none absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-300', ready && 'opacity-100')}/>}
     {showDuration && !!length && <span className="absolute bottom-2 right-2 rounded bg-black/70 px-1.5 py-0.5 text-xs tabular-nums text-white">{clock(length)}</span>}
