@@ -808,7 +808,7 @@ async function sync(urgent) {
     if (urgent !== true && manifest.version === failedVersion && Date.now() < retryAt) return;
     if (manifest.version !== failedVersion) failures = 0;
     staged = manifest;
-    const estimate = await navigator.storage.estimate();
+    const estimate = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : {};
     const needed = missing.reduce((sum, item) => sum + item.size, 0);
     if (estimate.quota && needed > estimate.quota - (estimate.usage || 0)) throw new Error("Not enough local storage. Current playlist is preserved.");
     cachedCount = manifest.items.length - missing.length;
@@ -997,6 +997,9 @@ function takeControl(registration) {
     if (registration.active) registration.active.postMessage("claim");
   });
 }
+function step(name) {
+  window.menucastStep = name;
+}
 async function boot() {
   if (location.pathname === "/player") {
     location.replace("/player/");
@@ -1009,10 +1012,15 @@ async function boot() {
     return;
   }
   try {
+    step("opening the TV storage");
     db = await openDB();
     cache = await caches.open(MEDIA);
+    step("installing the offline worker");
     const registration = await navigator.serviceWorker.register("/player/sw.js", { scope: "/player/" });
-    await takeControl(await navigator.serviceWorker.ready);
+    step("downloading the player for offline use");
+    const ready = await navigator.serviceWorker.ready;
+    step("starting the offline worker");
+    await takeControl(ready);
     navigator.serviceWorker.register("/player-alias-sw.js", { scope: "/player" }).catch(() => {
     });
     watchShell(registration);
@@ -1020,7 +1028,11 @@ async function boot() {
     });
     setInterval(() => registration.update().catch(() => {
     }), 36e5);
-    persistent = navigator.storage.persist ? await navigator.storage.persist() : false;
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then((granted) => {
+      persistent = granted;
+      updateDetails();
+    }, () => {
+    });
     if (!token) {
       status = "Not connected";
       updateDetails();

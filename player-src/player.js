@@ -449,7 +449,7 @@ async function sync(urgent) {
     if (urgent !== true && manifest.version === failedVersion && Date.now() < retryAt) return;
     if (manifest.version !== failedVersion) failures = 0;
     staged = manifest;
-    const estimate = await navigator.storage.estimate();
+    const estimate = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : {};
     const needed = missing.reduce((sum, item) => sum + item.size, 0);
     if (estimate.quota && needed > estimate.quota - (estimate.usage || 0)) throw new Error('Not enough local storage. Current playlist is preserved.');
     cachedCount = manifest.items.length - missing.length;
@@ -553,20 +553,28 @@ function takeControl(registration) {
     if (registration.active) registration.active.postMessage('claim');
   });
 }
+// The start-up check in index.html reads this when the player never gets going.
+function step(name) { window.menucastStep = name; }
 async function boot() {
   if (location.pathname === '/player') { location.replace('/player/'); return; }
   // Nothing to disconnect until this screen has a key.
   $('disconnect').hidden = !token;
   if (!window.isSecureContext || !('serviceWorker' in navigator) || !('caches' in window)) { message('Offline playback needs HTTPS (or localhost) and a browser supporting service workers. Use a supported browser or a packaged webOS player.'); $('connect').hidden = true; return; }
   try {
+    step('opening the TV storage');
     db = await openDB(); cache = await caches.open(MEDIA);
+    step('installing the offline worker');
     const registration = await navigator.serviceWorker.register('/player/sw.js', { scope: '/player/' });
-    await takeControl(await navigator.serviceWorker.ready);
+    step('downloading the player for offline use');
+    const ready = await navigator.serviceWorker.ready;
+    step('starting the offline worker');
+    await takeControl(ready);
     navigator.serviceWorker.register('/player-alias-sw.js', { scope: '/player' }).catch(() => {});
     // New shell versions wait until the player closes; never interrupt active playback.
     watchShell(registration); registration.update().catch(() => {});
     setInterval(() => registration.update().catch(() => {}), 3600000);
-    persistent = navigator.storage.persist ? await navigator.storage.persist() : false;
+    // Never wait for this: some TV browsers do not answer, and the pairing code must still appear.
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(granted => { persistent = granted; updateDetails(); }, () => {});
     if (!token) { status = 'Not connected'; updateDetails(); void startPairing(); return; }
     const tokenHash = await digest(new TextEncoder().encode(token));
     if (await get('tokenHash') !== tokenHash) { await put('playlists', null); await caches.delete(MEDIA); cache = await caches.open(MEDIA); await put('tokenHash', tokenHash); }

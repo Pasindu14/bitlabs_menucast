@@ -28,7 +28,7 @@ const offline = async () => { throw new TypeError('Failed to fetch'); };
 const reply = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
 
 /** `stored` is what a previous run left on the TV. */
-async function boot({ stored, files = [], token = OLD, hash = '', fetch = offline, local = {}, controlled = true, answersClaim = true, session = new Map() } = {}) {
+async function boot({ stored, files = [], token = OLD, hash = '', fetch = offline, local = {}, controlled = true, answersClaim = true, session = new Map(), persist = async () => true, estimate = true } = {}) {
   const elements = new Map(), timers = [], intervals = [], registrations = [], workerListeners = [];
   // After Ctrl+F5 the page has no controller until the active worker is asked to claim it.
   const worker = {
@@ -64,7 +64,7 @@ async function boot({ stored, files = [], token = OLD, hash = '', fetch = offlin
     indexedDB: { open: () => { const request = {}; setImmediate(() => { request.result = db; request.onsuccess(); }); return request; } },
     caches: { open: async () => cache, delete: async () => { wiped++; cached.clear(); } },
     window: { isSecureContext: true, addEventListener() {} }, document: { getElementById: $, addEventListener() {}, body, documentElement: element(), head: element() },
-    navigator: { onLine: true, storage: { estimate: async () => ({ quota: 1e9, usage: 0 }), persist: async () => true }, serviceWorker: worker },
+    navigator: { onLine: true, storage: { estimate: estimate ? async () => ({ quota: 1e9, usage: 0 }) : undefined, persist }, serviceWorker: worker },
     sessionStorage: { getItem: name => session.get(name) ?? null, setItem: (name, value) => session.set(name, String(value)), removeItem: name => session.delete(name) },
     location: { hash, search: '', pathname: '/player/', reload: () => { reloads++; } }, history: { replaceState() {} }, performance: { now: () => 0 }, WebSocket: class { send() {} },
     localStorage: { getItem: name => storage.get(name) ?? null, setItem: (name, value) => storage.set(name, String(value)), removeItem: name => storage.delete(name) },
@@ -205,6 +205,38 @@ test('the screen turns to the saved orientation, even while closed', async () =>
     const tv = await boot({ stored: { active: { ...manifest('v1', [photo]), ...extra }, previous: null }, files: [photo] });
     assert.equal(tv.body.dataset.orientation, extra.orientation || 'landscape');
   }
+});
+
+test('a TV that never answers the storage permission still shows a pairing code', async () => {
+  const fetch = async url => url === '/api/device/pair/start' ? reply({ code: 'ABC234', secret: 'f'.repeat(64), expiresIn: 900 }) : reply({ status: 'pending' });
+  const tv = await boot({ stored: null, token: '', fetch, persist: () => new Promise(() => {}) });
+  assert.equal(tv.$('pairCode').textContent, 'ABC-234');
+});
+
+test('a TV without a storage estimate still downloads', async () => {
+  const item = media('one');
+  const fetch = async url => url === '/api/device/manifest' ? reply(manifest('v1', [item]))
+    : url.includes('media-url') ? reply({ url: 'https://storage.test/one', direct: true })
+    : { ok: true, status: 200, json: async () => ({}), arrayBuffer: async () => new TextEncoder().encode(item.id).buffer };
+  const tv = await boot({ stored: null, fetch, estimate: false });
+  assert.equal(tv.player.state().active?.version, 'v1');
+});
+
+test('the start-up check explains a stuck or unsupported player and stays quiet otherwise', async () => {
+  const html = await readFile(new URL('../player-src/index.html', import.meta.url), 'utf8');
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const run = (status, step, failed) => {
+    const elements = { connection: { textContent: status }, message: { textContent: 'before' }, setup: { hidden: true } };
+    let check;
+    vm.runInNewContext(script, { document: { getElementById: id => elements[id] }, navigator: { userAgent: 'TestTV/1' }, window: { menucastStep: step, addEventListener: (type, fn) => { if (failed) fn({ target: { src: failed } }); } }, setTimeout: fn => { check = fn; } });
+    check();
+    return elements.message.textContent;
+  };
+  assert.match(run('Starting…'), /did not run.*TestTV\/1/);
+  assert.match(run('Starting…', 'installing the offline worker'), /stuck while installing the offline worker/);
+  assert.match(run('Starting…', undefined, 'https://tv.test/player/player.js'), /could not be downloaded.*player.js/);
+  assert.equal(run('Online · Playing', 'x'), 'before');
+  assert.doesNotMatch(script, /=>|\bconst\b|\blet\b|`/, 'must run on old browsers');
 });
 
 test('video modes flagged as unusable are still tried after streaming', async () => {

@@ -14,5 +14,24 @@
   <button id="startPlayback" hidden>▶ Start playback</button>
   <aside id="controls" aria-label="Player controls"><span id="connection">Starting…</span><button id="fullscreen">Enter fullscreen</button><button id="details">Details</button><button id="disconnect">Disconnect</button></aside>
   <section id="diagnostics" class="panel small" hidden><h2>Screen status</h2><pre id="diagnosticText"></pre><button id="closeDetails">Back to playback</button></section>
+  <script>
+    (function () {
+      var problem = '';
+      window.addEventListener('error', function (event) {
+        problem = problem || event.message || (event.target && event.target.src ? 'Could not load ' + event.target.src : '');
+      }, true);
+      setTimeout(function () {
+        var connection = document.getElementById('connection');
+        if (!connection || connection.textContent.indexOf('Starting') !== 0) return;
+        var step = window.menucastStep;
+        var reason = step ? 'The player is stuck while ' + step + '.'
+          : problem.indexOf('Could not load') === 0 ? 'The player could not be downloaded. Check the TV internet connection, then reload.'
+          : 'The player did not run. This TV browser may be too old.';
+        document.getElementById('message').textContent = reason
+          + (problem ? ' Error: ' + problem + '.' : '') + ' Browser: ' + navigator.userAgent;
+        document.getElementById('setup').hidden = false;
+      }, 30000);
+    }());
+  </script>
   <script type="module" src="/player/player.js"></script>
 </body></html>
