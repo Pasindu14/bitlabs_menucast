@@ -7,7 +7,7 @@ import { restartClashMessage } from './restart';
 
 const id = z.string().min(1).max(100);
 const name = z.string().trim().min(1).max(80);
-const layoutSchema = z.object({ type: z.enum(['fullscreen', 'video-top', 'video-bottom', 'video-left', 'video-right', 'carousel']), split: z.number().int().min(30).max(80), carousel: z.enum(['scroll', 'slide']), speed: z.enum(['slow', 'medium', 'fast']) });
+export const layoutSchema = z.object({ type: z.enum(['fullscreen', 'video-top', 'video-bottom', 'video-left', 'video-right', 'carousel']), split: z.number().int().min(30).max(80), carousel: z.enum(['scroll', 'slide']), speed: z.enum(['slow', 'medium', 'fast']) });
 const hours = z.object({ enabled: z.boolean(), open: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), close: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) });
 export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('savePlaylist'), id: id.optional(), name, description: z.string().max(240), layout: layoutSchema.optional(), items: z.array(z.object({ mediaId: id, duration: z.number().int().min(3).max(3600) })).max(100) }),

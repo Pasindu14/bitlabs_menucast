@@ -2,20 +2,25 @@ import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { activity, AppError, BUCKET, context, createRestaurant, dataRoot, deleteRestaurant, demoFile, detectMime, getStatuses, hash, listRestaurants, MAX_UPLOAD, mutate, notifyScreens, pairCheck, pairClaim, readState, withRestaurantCookie } from '@/lib/server-store';
-import { applyAction, actionSchema } from '@/lib/actions';
+import { activity, AppError, BUCKET, context, createRestaurant, dataRoot, deleteRestaurant, demoFile, detectMime, getStatuses, hash, listRestaurants, MAX_UPLOAD, mutate, notifyScreens, pairCheck, pairClaim, readState, removeStatuses, withRestaurantCookie } from '@/lib/server-store';
+import { applyAction, actionSchema, layoutSchema } from '@/lib/actions';
 import { binary, failure, json, sameOrigin } from '@/lib/http';
 import type { Media } from '@/lib/types';
 
+// The browser may reuse a media redirect until shortly before the signed link expires.
+const SIGNED_URL_SECONDS = 3600;
 export async function GET(request: Request, route: { params: Promise<{ path: string[] }> }) {
   try {
     const ctx = await context(request); const parts = (await route.params).path;
     const state = await readState(ctx);
-    if (parts[0] === 'state') return json({ state, statuses: await getStatuses(ctx, state.screens.map(s => s.id)), mode: ctx.mode, email: ctx.email, restaurants: await listRestaurants(ctx), restaurantId: ctx.workspaceId });
+    if (parts[0] === 'state') {
+      const [statuses, restaurants] = await Promise.all([getStatuses(ctx, state.screens.map(s => s.id)), listRestaurants(ctx)]);
+      return json({ state, statuses, mode: ctx.mode, email: ctx.email, restaurants, restaurantId: ctx.workspaceId });
+    }
     if (parts[0] === 'media') {
       const media = state.media.find(m => m.id === parts[1]); if (!media) throw new AppError('Media not found.', 404);
       if (media.demo) return binary(await demoFile(media.storagePath), 'image/svg+xml', request);
-      if (ctx.mode === 'cloud') { const { data, error } = await ctx.client.storage.from(BUCKET).createSignedUrl(media.storagePath, 3600); if (error || !data) throw new AppError(error?.message || 'Media is unavailable.'); return new Response(null, { status: 302, headers: { Location: data.signedUrl, 'Cache-Control': 'private, no-store' } }); }
+      if (ctx.mode === 'cloud') { const { data, error } = await ctx.client.storage.from(BUCKET).createSignedUrl(media.storagePath, SIGNED_URL_SECONDS); if (error || !data) throw new AppError(error?.message || 'Media is unavailable.'); return new Response(null, { status: 302, headers: { Location: data.signedUrl, 'Cache-Control': `private, max-age=${SIGNED_URL_SECONDS - 600}` } }); }
       return binary(await readFile(path.join(dataRoot, 'media', media.id)), media.mime, request);
     }
     throw new AppError('Not found.', 404);
@@ -44,7 +49,7 @@ export async function POST(request: Request, route: { params: Promise<{ path: st
     }
     if (parts[0] === 'pair') {
       // Connect a TV that is showing a pairing code: create the screen here, then hand its key to the TV.
-      const input = z.object({ code: z.string().min(4).max(12), name: z.string().trim().min(1).max(80), location: z.string().max(100), playlistId: z.string().min(1).max(100), layout: z.any().optional(), fit: z.enum(['contain', 'cover']), muted: z.boolean() }).parse(await request.json());
+      const input = z.object({ code: z.string().min(4).max(12), name: z.string().trim().min(1).max(80), location: z.string().max(100), playlistId: z.string().min(1).max(100), layout: layoutSchema.nullable().optional(), fit: z.enum(['contain', 'cover']), muted: z.boolean() }).parse(await request.json());
       await pairCheck(ctx, input.code);
       const result = await mutate(ctx, state => applyAction(state, { type: 'createScreen', name: input.name, location: input.location, playlistId: input.playlistId, layout: input.layout, fit: input.fit, muted: input.muted })) as { token: string; screenId: string };
       try { await pairClaim(ctx, input.code, result.token); }
@@ -62,6 +67,7 @@ export async function POST(request: Request, route: { params: Promise<{ path: st
         return value;
       });
       if (ctx.mode === 'cloud') await notifyScreens(changed);
+      if (action.type === 'deleteScreen') await removeStatuses(ctx, [action.id]);
       if (removedMedia && !removedMedia.demo) {
         if (ctx.mode === 'cloud') {
           const { error } = await ctx.client.storage.from(BUCKET).remove([removedMedia.storagePath]);
@@ -106,20 +112,14 @@ export async function POST(request: Request, route: { params: Promise<{ path: st
       const form = await request.formData(); const file = form.get('file');
       if (!(file instanceof File) || !file.size || file.size > max) throw new AppError('Choose a file between 1 byte and 100 MB.');
       const buffer = Buffer.from(await file.arrayBuffer());
-      const signature = buffer.subarray(0, 12);
-      const isJpg = signature[0] === 255 && signature[1] === 216 && signature[2] === 255;
-      const isPng = signature.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
-      const isWebp = signature.toString('ascii', 0, 4) === 'RIFF' && signature.toString('ascii', 8, 12) === 'WEBP';
-      const isMp4 = signature.toString('ascii', 4, 8) === 'ftyp';
-      const isWebm = signature.subarray(0, 4).equals(Buffer.from([26,69,223,163]));
-      const mime = isJpg ? 'image/jpeg' : isPng ? 'image/png' : isWebp ? 'image/webp' : isMp4 ? 'video/mp4' : isWebm ? 'video/webm' : '';
+      const mime = detectMime(buffer.subarray(0, 12));
       if (!mime) throw new AppError('Supported files: JPG, PNG, WebP, MP4, and WebM.');
       const id = randomUUID(); const storagePath = `${ctx.userId}/${id}`;
       const media: Media = { id, name: file.name.replace(/\.[^.]+$/, '').slice(0, 100), type: mime.startsWith('video') ? 'video' : 'image', mime, size: buffer.length, sha256: hash(buffer), storagePath, createdAt: new Date().toISOString() };
-      if (ctx.mode === 'cloud') { const { error } = await ctx.client.storage.from('menucast-media').upload(storagePath, buffer, { contentType: mime, upsert: false }); if (error) throw new AppError(error.message); }
+      if (ctx.mode === 'cloud') { const { error } = await ctx.client.storage.from(BUCKET).upload(storagePath, buffer, { contentType: mime, upsert: false }); if (error) throw new AppError(error.message); }
       else { await mkdir(path.join(dataRoot, 'media'), { recursive: true }); await writeFile(path.join(dataRoot, 'media', id), buffer); }
       try { await mutate(ctx, state => { state.media.unshift(media); activity(state, `Uploaded “${media.name}”.`); }); }
-      catch (error) { if (ctx.mode === 'cloud') await ctx.client.storage.from('menucast-media').remove([storagePath]); else await unlink(path.join(dataRoot, 'media', id)); throw error; }
+      catch (error) { if (ctx.mode === 'cloud') await ctx.client.storage.from(BUCKET).remove([storagePath]); else await unlink(path.join(dataRoot, 'media', id)); throw error; }
       return json(media, 201);
     }
     throw new AppError('Not found.', 404);

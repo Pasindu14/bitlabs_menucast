@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Only the Docker image needs the self-contained server; Vercel and local builds stay as they are.
+  output: process.env.BUILD_STANDALONE ? 'standalone' : undefined,
   cacheComponents: true,
   // Local demo uploads pass through the proxy; cloud uploads go straight to Storage.
   experimental: { proxyClientMaxBodySize: '101mb', agentUpgrade: 'security' },

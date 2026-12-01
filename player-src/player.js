@@ -7,7 +7,12 @@ let active = null, pending = null, previous = null, index = 0, current = null, t
 let syncing = false, transitioning = false, stopped = true, persistent = false, cachedCount = 0, lastError = '', db, cache, lastProgress = Date.now(), lastTime = -1, status = 'Starting';
 let shellWaiting = 0, shellRegistration = null, restartDue = 0;
 let stripKey = null, stripToken = 0, stripAnim = null, stripTimer = null;
-let live = false, lastSync = 0, socket = null, socketTimer = null, socketRetry = 0, socketRef = 0, heartbeatTimer = null;
+// A playlist being downloaded keeps its verified files across failures, and retries slow down instead of repeating.
+let staged = null, failedVersion = '', failures = 0, retryAt = 0, revoked = false;
+const RETRY_FIRST = 15000, RETRY_MAX = 10 * 60 * 1000;
+// stop() bumps the epoch so a playback step that is still loading knows it was cancelled.
+let epoch = 0, activating = Promise.resolve();
+let live = false, lastSync = 0, connecting = false, socket = null, socketTimer = null, socketRetry = 0, socketRef = 0, heartbeatTimer = null;
 let token = localStorage.getItem('menucast-screen-key') || '';
 const incoming = new URLSearchParams(location.hash.slice(1)).get('key');
 if (incoming) { token = incoming; localStorage.setItem('menucast-screen-key', token); history.replaceState(null, '', location.pathname); }
@@ -31,7 +36,7 @@ $('connect').onsubmit = event => { event.preventDefault(); const value = $('toke
 }));
 document.addEventListener('fullscreenchange', () => { $('fullscreen').textContent = document.fullscreenElement ? 'Fullscreen active' : 'Enter fullscreen'; });
 $('startPlayback').onclick = () => { video.muted = active?.muted ?? true; void video.play().then(() => { clearTimeout(timer); status = 'Playing'; lastError = ''; $('startPlayback').hidden = true; }).catch(() => {}); };
-function stop() { $('startPlayback').hidden = true; stopStrip(); clearTimeout(timer); timer = null; video.pause(); video.removeAttribute('src'); video.load(); video.hidden = true; image.hidden = true; image.removeAttribute('src'); current = null; stopped = true; }
+function stop() { epoch++; $('startPlayback').hidden = true; stopStrip(); clearTimeout(timer); timer = null; video.pause(); video.removeAttribute('src'); video.load(); video.hidden = true; image.hidden = true; image.removeAttribute('src'); current = null; stopped = true; }
 // Layouts: the main zone plays items one by one; the strip is an independent image carousel.
 const SPEEDS = { slow: 40, medium: 80, fast: 140 };
 function mainItems(layout) { return layout.type === 'fullscreen' ? active.items : layout.type === 'carousel' ? [] : active.items.filter(item => item.type === 'video'); }
@@ -96,15 +101,23 @@ function checkRestart() {
   if (stopped) restartNow();
 }
 function restartNow() { if (shellWaiting && applyShell()) return; location.reload(); }
-async function activate() {
-  if (!pending) return;
+// Both the sync loop and playback ask for the switch, so the requests run one after another.
+function activate() {
+  const run = activating.then(swapPlaylist);
+  activating = run.catch(() => {});
+  return run;
+}
+async function swapPlaylist() {
+  const next = pending;
+  if (!next) return;
   // One IndexedDB record switches the entire playlist atomically after verification.
-  await put('playlists', { active: pending, previous: active });
-  previous = active; active = pending; pending = null; index = 0;
+  await put('playlists', { active: next, previous: active });
+  previous = active; active = next; index = 0;
+  if (pending === next) pending = null;
   await cleanup();
 }
 async function cleanup() {
-  const keep = new Set([...(active?.items || []), ...(previous?.items || []), ...(pending?.items || [])].map(mediaKey));
+  const keep = new Set([...(active?.items || []), ...(previous?.items || []), ...(pending?.items || []), ...(staged?.items || [])].map(mediaKey));
   for (const req of await cache.keys()) if (!keep.has(new URL(req.url).pathname)) await cache.delete(req);
 }
 async function next() {
@@ -119,6 +132,7 @@ async function advance() {
   if (shellWaiting && Date.now() - shellWaiting > 600000 && !active.schedule.enabled && applyShell()) return;
   if (restartDue) { restartNow(); return; }
   document.body.classList.remove('closed'); $('setup').hidden = true; stopped = false;
+  const mine = epoch;
   if (!active.items.length) { stop(); return; }
   const layout = active.layout || { type: 'fullscreen' }; applyLayout(layout);
   const list = mainItems(layout);
@@ -127,7 +141,9 @@ async function advance() {
   image.style.objectFit = active.fit; video.style.objectFit = active.fit; video.muted = active.muted;
   // A lone video repeats natively; reloading it every cycle leaves a visible pause.
   video.loop = item.type === 'video' && list.length === 1;
-  if (!await cache.match(mediaKey(item))) { lastError = `Cached file missing: ${item.name}`; status = 'Cache incomplete'; timer = setTimeout(next, 5000); return; }
+  const cached = await cache.match(mediaKey(item));
+  if (mine !== epoch) return;
+  if (!cached) { lastError = `Cached file missing: ${item.name}`; status = 'Cache incomplete'; timer = setTimeout(next, 5000); return; }
   if (item.type === 'video') {
     video.hidden = false; image.hidden = true; image.removeAttribute('src');
     // Some TV media players cannot read the cached file through the service worker (media error 4).
@@ -136,8 +152,12 @@ async function advance() {
     let failure = new Error('No playable source'); probing = true;
     const trail = [], failed = [];
     for (const mode of playOrder()) {
-      try { video.src = await sourceFor(item, mode); } catch (error) { trail.push(`${mode}: ${error.message}`); failed.push(mode); continue; }
+      let source;
+      try { source = await sourceFor(item, mode); } catch (error) { if (mine !== epoch) return abandon(); trail.push(`${mode}: ${error.message}`); failed.push(mode); continue; }
+      if (mine !== epoch) return abandon();
+      video.src = source;
       failure = mode === 'mse' ? await Promise.race([tryPlay(), msePatience()]) : await tryPlay();
+      if (mine !== epoch) return abandon();
       if (!failure) { sourceMode = mode; failed.forEach(markBad); break; }
       trail.push(`${mode}: ${failure.name} ${video.error ? `code ${video.error.code} ${(video.error.message || '').slice(0, 50)}` : ''}`.trim()); failed.push(mode);
       if (failure.name !== 'NotSupportedError') break;
@@ -161,6 +181,8 @@ async function advance() {
     const following = list[index % list.length]; if (following?.type === 'image') { const preload = new Image(); preload.src = mediaKey(following); }
   }
 }
+// Playback was stopped (closing time, disconnect, immediate update) while this video was still loading.
+function abandon() { probing = false; video.pause(); video.removeAttribute('src'); video.load(); video.hidden = true; }
 const sourceModes = ['cache', 'blob', 'mse', 'stream']; let sourceMode = 'cache', probing = false, blobUrl = '';
 const BAD_KEY = 'menucast-bad-modes-1', BAD_FOR = 24 * 3600 * 1000;
 function badModes() { try { return JSON.parse(localStorage.getItem(BAD_KEY) || '{}'); } catch { return {}; } }
@@ -248,16 +270,24 @@ function evaluateSchedule() {
   if (!open) { if (!stopped) stop(); $('setup').hidden = true; status = 'Outside business hours'; }
   else if (stopped) { void next(); }
 }
-async function sync() {
+// `urgent` (a push from the dashboard, or the network returning) retries a failed download at once.
+async function sync(urgent) {
   if (syncing || !token || !navigator.onLine) return;
   syncing = true; lastSync = Date.now();
   try {
     const response = await fetch('/api/device/manifest', { headers: auth(), cache: 'no-store', signal: AbortSignal.timeout(15000) });
-    const manifest = await response.json(); if (!response.ok) throw new Error(manifest.error || 'Cannot sync this screen.');
+    const manifest = await response.json();
+    revoked = response.status === 401;
+    if (revoked) throw new Error('This screen was disconnected in the dashboard. Open Details and choose Disconnect to pair it again.');
+    if (!response.ok) throw new Error(manifest.error || 'Cannot sync this screen.');
     if (!Array.isArray(manifest.items) || !manifest.items.length) throw new Error('No media has been published.');
     const missing = [];
     for (const item of manifest.items) if (!await cache.match(mediaKey(item))) missing.push(item);
-    if (active?.version === manifest.version && !missing.length) return;
+    if (active?.version === manifest.version && !missing.length) { staged = null; failedVersion = ''; failures = 0; return; }
+    // Wait before repeating a download that just failed; a different version starts immediately.
+    if (urgent !== true && manifest.version === failedVersion && Date.now() < retryAt) return;
+    if (manifest.version !== failedVersion) failures = 0;
+    staged = manifest;
     const estimate = await navigator.storage.estimate();
     const needed = missing.reduce((sum, item) => sum + item.size, 0);
     if (estimate.quota && needed > estimate.quota - (estimate.usage || 0)) throw new Error('Not enough local storage. Current playlist is preserved.');
@@ -273,31 +303,43 @@ async function sync() {
       await cache.put(mediaKey(item), new Response(buffer, { headers: { 'Content-Type': item.mime, 'Content-Length': String(item.size), 'Accept-Ranges': 'bytes' } }));
       cachedCount++;
     }
-    pending = manifest; lastError = '';
+    pending = manifest; staged = null; failedVersion = ''; failures = 0; lastError = '';
     if (stopped || !active) { await activate(); evaluateSchedule(); }
     // Apply changed closing hours immediately, without waiting for a long video to end.
     else if (manifest.immediate || !isBusinessOpen(manifest.schedule)) { stop(); await activate(); evaluateSchedule(); }
-  } catch (error) { lastError = error.message; if (!active) { $('setup').hidden = false; message(lastError); } await cleanup().catch(() => {}); }
+  } catch (error) {
+    lastError = error.message;
+    if (staged) { failedVersion = staged.version; retryAt = Date.now() + Math.min(RETRY_MAX, RETRY_FIRST * 2 ** Math.min(failures++, 8)); }
+    // Out of space: give the partial download back so current playback keeps its room.
+    if (error.name === 'QuotaExceededError') staged = null;
+    if (!active) { $('setup').hidden = false; message(lastError); }
+    await cleanup().catch(() => {});
+  }
   finally { syncing = false; updateDetails(); }
 }
 function updateDetails() {
-  $('connection').textContent = `${navigator.onLine ? 'Online' : 'Offline'} · ${status}`;
+  $('connection').textContent = `${!navigator.onLine ? 'Offline' : revoked ? 'Disconnected' : 'Online'} · ${status}`;
   $('diagnosticText').textContent = `Screen: ${active?.screenName || 'Not connected'}\nPlaylist: ${active?.playlistName || 'None'}\nState: ${status}\nMedia: ${cachedCount}/${active?.items.length || 0} downloaded\nStorage: ${persistent ? 'Persistent permission granted' : 'Best effort; browser may clear data'}\nLast issue: ${lastError || 'None'}\nUpdates: ${live ? 'live push connected' : 'checked every 15 seconds'}`;
 }
 // Supabase Realtime broadcast over the Phoenix socket protocol. It only says "sync now"; polling stays as the safety net.
 async function connectLive() {
-  if (socket) return;
-  clearTimeout(socketTimer); live = false;
+  if (socket || connecting) return;
+  connecting = true; clearTimeout(socketTimer); live = false;
   try {
     const response = await fetch('/api/device/config', { headers: auth(), cache: 'no-store', signal: AbortSignal.timeout(10000) });
-    const { realtime } = await response.json(); if (!response.ok || !realtime) return;
-    socket = new WebSocket(`${realtime.url.replace(/^http/, 'ws')}/realtime/v1/websocket?apikey=${encodeURIComponent(realtime.key)}&vsn=1.0.0`);
+    if (!response.ok) { if (response.status !== 401) retryLive(30000); return; }
+    const { realtime } = await response.json(); if (!realtime) return;
+    const ws = new WebSocket(`${realtime.url.replace(/^http/, 'ws')}/realtime/v1/websocket?apikey=${encodeURIComponent(realtime.key)}&vsn=1.0.0`);
+    socket = ws;
     const send = (topic, event, payload) => { if (socket?.readyState === 1) socket.send(JSON.stringify({ topic, event, payload, ref: String(++socketRef), join_ref: '1' })); };
     socket.onopen = () => { send(`realtime:${realtime.topic}`, 'phx_join', { config: { broadcast: { self: false, ack: false }, presence: { enabled: false }, private: false } }); clearInterval(heartbeatTimer); heartbeatTimer = setInterval(() => send('phoenix', 'heartbeat', {}), 25000); };
-    socket.onmessage = event => { let message; try { message = JSON.parse(event.data); } catch { return; } if (message.event === 'phx_reply' && message.topic === `realtime:${realtime.topic}`) { live = message.payload?.status === 'ok'; socketRetry = 0; } else if (message.event === 'broadcast' && message.payload?.event === 'sync') void sync(); };
-    socket.onclose = socket.onerror = () => { live = false; clearInterval(heartbeatTimer); socket = null; socketTimer = setTimeout(connectLive, Math.min(60000, 2000 * 2 ** Math.min(socketRetry++, 5))); };
-  } catch { socketTimer = setTimeout(connectLive, 30000); }
+    socket.onmessage = event => { let message; try { message = JSON.parse(event.data); } catch { return; } if (message.event === 'phx_reply' && message.topic === `realtime:${realtime.topic}`) { live = message.payload?.status === 'ok'; socketRetry = 0; } else if (message.event === 'broadcast' && message.payload?.event === 'sync') void sync(true); };
+    // A close event follows every error, so reconnecting here alone schedules exactly one retry.
+    ws.onclose = () => { if (socket !== ws) return; live = false; clearInterval(heartbeatTimer); socket = null; retryLive(Math.min(60000, 2000 * 2 ** Math.min(socketRetry++, 5))); };
+  } catch { retryLive(30000); }
+  finally { connecting = false; }
 }
+function retryLive(delay) { clearTimeout(socketTimer); socketTimer = setTimeout(connectLive, delay); }
 async function heartbeat() {
   if (!active || !navigator.onLine) return;
   try { await fetch('/api/device/heartbeat', { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ version: active.version, state: status, cached: cachedCount, total: active.items.length, persistent, error: lastError.slice(0, 300) }), signal: AbortSignal.timeout(10000) }); } catch { /* Playback never waits for telemetry. */ }
@@ -353,7 +395,7 @@ async function boot() {
     await sync(); await heartbeat(); updateDetails(); wake();
     setInterval(() => { evaluateSchedule(); checkRestart(); updateDetails(); if (current?.type === 'video' && !stopped && !video.paused) { if (video.currentTime !== lastTime) { const wrapped = video.loop && video.currentTime < lastTime; lastTime = video.currentTime; lastProgress = Date.now(); if (wrapped && (pending || shellWaiting || restartDue)) void next(); } else if (Date.now() - lastProgress > 30000) { lastError = 'Stalled video skipped.'; void next(); } } }, 1000);
     setInterval(() => { if (!live || Date.now() - lastSync > 60000) void sync(); }, 15000); setInterval(heartbeat, 30000); void connectLive();
-    window.addEventListener('online', () => { void sync(); void connectLive(); });
+    window.addEventListener('online', () => { void sync(true); void connectLive(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { evaluateSchedule(); void sync(); } });
   } catch (error) { message(`Player could not start: ${error.message}`); }
 }

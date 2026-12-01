@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated from player-src by tools/build-player.mjs.
+    "public/player/**",
   ]),
 ]);
 

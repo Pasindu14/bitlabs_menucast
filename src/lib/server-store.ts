@@ -5,7 +5,8 @@ import path from 'node:path';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient as createPublicClient } from '@supabase/supabase-js';
 import { createClient } from '@/utils/supabase/server';
-import { defaultLayout, needsVideo, defaultSchedule, RESTAURANT_HEADER, RESTAURANT_PARAM, type AppState, type ScreenStatus, type Manifest, type RestaurantSummary } from './types';
+import { localAllowed } from './local-access';
+import { ONLINE_WINDOW_MS, defaultLayout, needsVideo, defaultSchedule, RESTAURANT_HEADER, RESTAURANT_PARAM, type AppState, type ScreenStatus, type Manifest, type RestaurantSummary } from './types';
 
 export const dataRoot = path.join(process.cwd(), '.menucast');
 export const hash = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
@@ -25,11 +26,6 @@ export function withRestaurantCookie(response: Response, request: Request, id: s
   const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
   response.headers.append('Set-Cookie', `${RESTAURANT_COOKIE}=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${secure}`);
   return response;
-}
-export function localAllowed(request: Request) {
-  const host = new URL(request.url).hostname;
-  const forwarded = request.headers.get('x-forwarded-for');
-  return process.env.MENUCAST_LOCAL_DEMO === 'true' && ['localhost', '127.0.0.1', '[::1]'].includes(host) && (!forwarded || ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(forwarded));
 }
 export async function context(request: Request): Promise<Context> {
   const client = await createClient();
@@ -83,7 +79,7 @@ export async function exclusive<T>(fn: () => Promise<T>): Promise<T> {
   await previous;
   try { return await fn(); } finally { release(); }
 }
-export function dbError(message: string): never { throw new AppError(`Supabase setup needed: ${message}. Run the SQL files in supabase/migrations (001, then 002) in your project's SQL editor.`, 503); }
+export function dbError(message: string): never { throw new AppError(`Supabase setup needed: ${message}. Run the SQL files in supabase/migrations, in number order, in your project's SQL editor.`, 503); }
 type Row = { id: string; data: AppState; revision: number };
 async function cloudRow(ctx: Context): Promise<Row> {
   if (ctx.pinned && !idPattern.test(ctx.workspaceId!)) throw restaurantGone();
@@ -126,7 +122,7 @@ export async function listRestaurants(ctx: Context): Promise<RestaurantSummary[]
     const statuses = await localStatuses();
     return Promise.all((await localIds()).map(async id => {
       const state = await readLocal(id);
-      return { id, name: state.settings.name || 'Untitled restaurant', screens: state.screens.length, media: state.media.length, playlists: state.playlists.length, online: state.screens.filter(s => { const seen = statuses.find(t => t.id === s.id)?.lastSeen; return !!seen && Date.now() - new Date(seen).getTime() < 120000; }).length, createdAt: state.activity.at(-1)?.at || new Date(0).toISOString() };
+      return { id, name: state.settings.name || 'Untitled restaurant', screens: state.screens.length, media: state.media.length, playlists: state.playlists.length, online: state.screens.filter(s => { const seen = statuses.find(t => t.id === s.id)?.lastSeen; return !!seen && Date.now() - new Date(seen).getTime() < ONLINE_WINDOW_MS; }).length, createdAt: state.activity.at(-1)?.at || new Date(0).toISOString() };
     }));
   });
 }
@@ -153,14 +149,13 @@ export async function deleteRestaurant(ctx: Context, id: string) {
     const { error } = await ctx.client.from('menucast_workspaces').delete().eq('id', id);
     if (error) throw new AppError(error.message);
     if (files.length) await ctx.client.storage.from(BUCKET).remove(files.map(m => m.storagePath));
-    if (screenIds.length) await ctx.client.from('menucast_screen_status').delete().in('screen_id', screenIds);
+    await removeStatuses(ctx, screenIds);
   } else {
     await exclusive(async () => {
       await unlink(localFile(id));
       for (const media of files) if (/^[a-f0-9-]{36}$/.test(media.id)) await unlink(path.join(dataRoot, 'media', media.id)).catch(() => {});
-      const remaining = (await localStatuses()).filter(s => !screenIds.includes(s.id));
-      await writeFile(path.join(dataRoot, 'status.json'), JSON.stringify(remaining));
     });
+    await removeStatuses(ctx, screenIds);
   }
   return all.filter(r => r.id !== id)[0].id;
 }
@@ -178,16 +173,29 @@ export function publishScreen(state: AppState, id: string, immediate = false) {
   screen.manifest = { version: randomUUID(), screenId: screen.id, screenName: screen.name, playlistName: playlist.name, layout: structuredClone(layout), immediate, items: playlist.items.map(item => { const media = state.media.find(m => m.id === item.mediaId); if (!media) throw new AppError('Playlist contains missing media.'); return { ...media, duration: item.duration }; }), schedule: structuredClone(state.schedule), fit: screen.fit, muted: screen.muted };
 }
 export function deviceClient(token: string) { return createPublicClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, { global: { headers: { 'x-menucast-device-token': token } }, auth: { persistSession: false, autoRefreshToken: false } }); }
-export async function deviceManifest(request: Request): Promise<{ manifest: Manifest; mode: 'local' | 'cloud'; token: string }> {
+export function deviceToken(request: Request) {
   const token = request.headers.get('authorization')?.replace(/^Bearer /, '') || '';
   if (!/^[a-f0-9]{64}$/.test(token)) throw new AppError('Invalid screen key.', 401);
+  return token;
+}
+async function localScreen(token: string) {
+  const digest = hash(token);
+  return exclusive(async () => { for (const id of await localIds()) { const found = (await readLocal(id)).screens.find(s => s.tokenHash === digest); if (found) return found; } });
+}
+// 401 means "this key is dead" to the TV, so an outage must never look like one.
+function deviceUnavailable(message: string): never {
+  console.error('MenuCast device request failed', message);
+  throw new AppError('The server cannot be reached right now. The screen will retry.', 503);
+}
+export async function deviceManifest(request: Request): Promise<{ manifest: Manifest; mode: 'local' | 'cloud'; token: string }> {
+  const token = deviceToken(request);
   if (localAllowed(request)) {
-    const digest = hash(token);
-    const screen = await exclusive(async () => { for (const id of await localIds()) { const found = (await readLocal(id)).screens.find(s => s.tokenHash === digest); if (found) return found; } });
+    const screen = await localScreen(token);
     if (screen) { if (!screen.manifest) throw new AppError('No playlist published to this screen yet.', 404); return { manifest: screen.manifest, mode: 'local', token }; }
   }
   const { data, error } = await deviceClient(token).rpc('menucast_device_manifest');
-  if (error || !data) throw new AppError(error?.message || 'Screen key is invalid or no playlist is published.', 401);
+  if (error) deviceUnavailable(error.message);
+  if (!data) throw new AppError('Screen key is invalid or no playlist is published.', 401);
   return { manifest: data as Manifest, mode: 'cloud', token };
 }
 async function localStatuses(): Promise<ScreenStatus[]> {
@@ -198,11 +206,26 @@ export async function getStatuses(ctx: Context, screenIds: string[]): Promise<Sc
   if (ctx.mode === 'cloud') { const { data, error } = await ctx.client.from('menucast_screen_status').select('status').eq('owner_id', ctx.userId); if (error) dbError(error.message); return (data || []).map(s => s.status).filter((s: ScreenStatus) => screenIds.includes(s.id)); }
   return (await localStatuses()).filter(s => screenIds.includes(s.id));
 }
+async function writeStatuses(statuses: ScreenStatus[]) { await mkdir(dataRoot, { recursive: true }); await writeFile(path.join(dataRoot, 'status.json'), JSON.stringify(statuses)); }
 export async function saveStatus(request: Request, status: Omit<ScreenStatus, 'id' | 'lastSeen'>) {
-  const device = await deviceManifest(request);
-  const value = { ...status, id: device.manifest.screenId, lastSeen: new Date().toISOString() };
-  if (device.mode === 'cloud') { const { error } = await deviceClient(device.token).rpc('menucast_device_heartbeat', { p_status: value }); if (error) throw new AppError(error.message); }
-  else await exclusive(async () => { const statuses = await localStatuses(); await mkdir(dataRoot, { recursive: true }); await writeFile(path.join(dataRoot, 'status.json'), JSON.stringify([...statuses.filter(s => s.id !== value.id), value])); });
+  const token = deviceToken(request);
+  const lastSeen = new Date().toISOString();
+  if (localAllowed(request)) {
+    const screen = await localScreen(token);
+    if (screen) { await exclusive(async () => writeStatuses([...(await localStatuses()).filter(s => s.id !== screen.id), { ...status, id: screen.id, lastSeen }])); return; }
+  }
+  // The database function checks the key and fills in the screen id, so no manifest lookup is needed first.
+  const { error } = await deviceClient(token).rpc('menucast_device_heartbeat', { p_status: { ...status, lastSeen } });
+  if (error?.message.includes('Invalid screen key')) throw new AppError('Screen key is invalid.', 401);
+  if (error) deviceUnavailable(error.message);
+}
+/** Best effort: a leftover status row is harmless, so a failure never blocks a removal. */
+export async function removeStatuses(ctx: Context, screenIds: string[]) {
+  if (!screenIds.length) return;
+  if (ctx.mode === 'cloud') {
+    const { error } = await ctx.client.from('menucast_screen_status').delete().eq('owner_id', ctx.userId).in('screen_id', screenIds);
+    if (error) console.error('Screen status cleanup failed', error.message);
+  } else await exclusive(async () => writeStatuses((await localStatuses()).filter(s => !screenIds.includes(s.id))));
 }
 
 export const BUCKET = 'menucast-media';

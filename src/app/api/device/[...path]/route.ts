@@ -1,8 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
+import { clientAddress, createRateLimiter } from '@/lib/rate-limit';
 import { AppError, BUCKET, pairPoll, pairStart, dataRoot, demoFile, deviceClient, deviceManifest, realtimeTopic, saveStatus, hash } from '@/lib/server-store';
 import { binary, failure, json } from '@/lib/http';
+// Generous for a restaurant full of TVs (each asks about once per 15 minutes), tight for a flood.
+const allowPairing = createRateLimiter(30, 15 * 60 * 1000);
 export async function GET(request: Request, route: { params: Promise<{ path: string[] }> }) {
   try {
     const parts = (await route.params).path;
@@ -37,7 +40,12 @@ export async function GET(request: Request, route: { params: Promise<{ path: str
 export async function POST(request: Request, route: { params: Promise<{ path: string[] }> }) {
   const parts = (await route.params).path;
   // Pairing runs before the TV has a screen key, so these two calls are unauthenticated by design.
-  if (parts[0] === 'pair' && parts[1] === 'start') { try { return json(await pairStart(request)); } catch (error) { return failure(error); } }
+  if (parts[0] === 'pair' && parts[1] === 'start') {
+    try {
+      if (!allowPairing(clientAddress(request))) throw new AppError('Too many pairing requests. Try again shortly.', 429);
+      return json(await pairStart(request));
+    } catch (error) { return failure(error); }
+  }
   if (parts[0] === 'pair' && parts[1] === 'poll') { try { const value = z.object({ code: z.string().max(12), secret: z.string().regex(/^[a-f0-9]{64}$/) }).parse(await request.json()); return json(await pairPoll(request, value.code, value.secret)); } catch (error) { return failure(error); } }
   try { const value = z.object({ version: z.string().max(100), state: z.string().max(40), cached: z.number().int().min(0).max(100), total: z.number().int().min(0).max(100), persistent: z.boolean(), error: z.string().max(300).optional() }).parse(await request.json()); await saveStatus(request, value); return json({ ok: true }); }
   catch (error) { return failure(error); }

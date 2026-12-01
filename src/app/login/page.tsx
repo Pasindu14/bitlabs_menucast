@@ -7,18 +7,17 @@ import { Input } from '@/components/ui/input';
 import { FormField, isEmail } from '@/components/form-field';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { createClient } from '@/utils/supabase/client';
 
-type Mode = 'login' | 'signup' | 'reset';
+// Accounts are created by Bitlabs in Supabase; there is no public sign-up.
+type Mode = 'login' | 'reset';
 
 // One shared id so a retry replaces the previous toast instead of stacking.
 const TOAST_ID = 'auth';
-const failureTitle: Record<Mode, string> = { login: 'Sign in failed', signup: 'Could not create your account', reset: 'Could not send the reset link' };
+const failureTitle: Record<Mode, string> = { login: 'Sign in failed', reset: 'Could not send the reset link' };
 
 const copy: Record<Mode, { title: string; subtitle: string; action: string }> = {
   login: { title: 'Welcome back', subtitle: 'Sign in to manage your menus and screens.', action: 'Sign in' },
-  signup: { title: 'Create your account', subtitle: 'Set up your restaurant workspace in a minute.', action: 'Create account' },
   reset: { title: 'Reset your password', subtitle: 'We’ll email you a link to choose a new one.', action: 'Send reset link' },
 };
 
@@ -80,13 +79,12 @@ export default function Login() {
     event.preventDefault(); toast.dismiss(TOAST_ID);
     const next: { email?: string; password?: string } = {};
     if (!isEmail(email)) next.email = 'Enter a valid email address.';
-    if (mode !== 'reset' && password.length < (mode === 'signup' ? 8 : 1)) next.password = mode === 'signup' ? 'Use at least 8 characters.' : 'Enter your password.';
+    if (mode !== 'reset' && !password) next.password = 'Enter your password.';
     setErrors(next); if (next.email || next.password) return;
     setBusy(true);
     try {
       const supabase = createClient();
-      if (mode === 'signup') { const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}/auth/callback` } }); if (error) throw error; if (data.session) location.href = '/'; else toast.success('Check your email', { id: TOAST_ID, description: 'Confirm your account, then return here to sign in.', duration: 10000 }); }
-      else if (mode === 'reset') { const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/auth/callback?next=/account/password` }); if (error) throw error; toast.success('Check your email', { id: TOAST_ID, description: 'If this account exists, you’ll receive a password reset link.', duration: 10000 }); }
+      if (mode === 'reset') { const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/auth/callback?next=/account/password` }); if (error) throw error; toast.success('Check your email', { id: TOAST_ID, description: 'If this account exists, you’ll receive a password reset link.', duration: 10000 }); }
       else { const { error } = await supabase.auth.signInWithPassword({ email, password }); if (error) throw error; location.href = '/'; }
     } catch (error) {
       const { code, message } = error as Error & { code?: string };
@@ -105,16 +103,17 @@ export default function Login() {
           <h2 className="text-2xl font-semibold tracking-tight">{text.title}</h2>
           <p className="mt-1.5 text-sm text-muted-foreground">{text.subtitle}</p>
 
-          {mode !== 'reset' && <Tabs value={mode} onValueChange={value => switchMode(value as Mode)} className="mt-8"><TabsList className="w-full"><TabsTrigger value="login" className="flex-1">Sign in</TabsTrigger><TabsTrigger value="signup" className="flex-1">Create account</TabsTrigger></TabsList></Tabs>}
-
-          <form noValidate onSubmit={submit} className={`space-y-4 ${mode === 'reset' ? 'mt-8' : 'mt-6'}`}>
+          <form noValidate onSubmit={submit} className="mt-8 space-y-4">
             <FormField label="Email address" htmlFor="email" error={errors.email}><Input id="email" type="email" autoComplete="email" className="h-10 bg-white" value={email} aria-invalid={!!errors.email} onChange={e => { setEmail(e.target.value); setErrors(v => ({ ...v, email: undefined })); }} placeholder="you@restaurant.com"/></FormField>
-            {mode !== 'reset' && <FormField label="Password" htmlFor="password" error={errors.password} hint={mode === 'signup' ? 'At least 8 characters.' : undefined}><Input id="password" type="password" className="h-10 bg-white" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} value={password} aria-invalid={!!errors.password} onChange={e => { setPassword(e.target.value); setErrors(v => ({ ...v, password: undefined })); }}/></FormField>}
+            {mode !== 'reset' && <FormField label="Password" htmlFor="password" error={errors.password}><Input id="password" type="password" className="h-10 bg-white" autoComplete="current-password" value={password} aria-invalid={!!errors.password} onChange={e => { setPassword(e.target.value); setErrors(v => ({ ...v, password: undefined })); }}/></FormField>}
             {mode === 'login' && <div className="-mt-2 flex justify-end"><Button type="button" variant="link" className="h-auto p-0 text-xs font-normal text-muted-foreground hover:text-[#FE4E00]" onClick={() => switchMode('reset')}>Forgot password?</Button></div>}
             <Button className="h-10 w-full bg-[#FE4E00] text-white hover:bg-[#e54600]" disabled={busy} type="submit">{busy && <Loader2 className="animate-spin"/>}{text.action}</Button>
           </form>
 
-          {mode === 'reset' && <Button variant="link" className="mt-4 h-auto p-0 text-xs text-muted-foreground" onClick={() => switchMode('login')}>Back to sign in</Button>}
+          {mode === 'reset'
+            ? <Button variant="link" className="mt-4 h-auto p-0 text-xs text-muted-foreground" onClick={() => switchMode('login')}>Back to sign in</Button>
+            : <p className="mt-6 text-center text-xs text-muted-foreground">Need an account? Contact Bitlabs.</p>}
+          {process.env.NODE_ENV === 'development' && <Button type="button" variant="link" className="mt-2 w-full text-xs text-muted-foreground" onClick={() => { location.href = '/auth/local'; }}>Open the local demo (this computer only)</Button>}
         </div>
       </div>
       <p className="text-center text-[11px] text-muted-foreground">© Bitlabs · Software &amp; Digital Solutions · <a href="https://bitlabs.it.com" target="_blank" rel="noreferrer" className="hover:text-[#FE4E00]">bitlabs.it.com</a></p>

@@ -22,6 +22,8 @@ export type AppState = { media: Media[]; playlists: Playlist[]; screens: Screen[
 export type RestaurantSummary = { id: string; name: string; screens: number; media: number; playlists: number; online: number; createdAt: string };
 export type Workspace = { state: AppState; statuses: ScreenStatus[]; mode: 'local' | 'cloud'; email?: string; restaurants: RestaurantSummary[]; restaurantId: string };
 export const defaultSchedule: Schedule = { enabled: false, timezone: 'Europe/Rome', days: Array.from({ length: 7 }, () => ({ enabled: true, open: '08:00', close: '22:00' })), exceptions: [], restart: { enabled: true, time: '04:00' } };
+/** A screen counts as online while its last report is this recent. Matches menucast_list_restaurants. */
+export const ONLINE_WINDOW_MS = 120000;
 export function formatBytes(bytes: number) { return bytes < 1048576 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1048576).toFixed(1)} MB`; }
 /** How the admin names the restaurant a request belongs to. */
 export const RESTAURANT_HEADER = 'x-menucast-restaurant';

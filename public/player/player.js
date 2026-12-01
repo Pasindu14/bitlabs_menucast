@@ -8,7 +8,10 @@ let active = null, pending = null, previous = null, index = 0, current = null, t
 let syncing = false, transitioning = false, stopped = true, persistent = false, cachedCount = 0, lastError = "", db, cache, lastProgress = Date.now(), lastTime = -1, status = "Starting";
 let shellWaiting = 0, shellRegistration = null, restartDue = 0;
 let stripKey = null, stripToken = 0, stripAnim = null, stripTimer = null;
-let live = false, lastSync = 0, socket = null, socketTimer = null, socketRetry = 0, socketRef = 0, heartbeatTimer = null;
+let staged = null, failedVersion = "", failures = 0, retryAt = 0, revoked = false;
+const RETRY_FIRST = 15e3, RETRY_MAX = 10 * 60 * 1e3;
+let epoch = 0, activating = Promise.resolve();
+let live = false, lastSync = 0, connecting = false, socket = null, socketTimer = null, socketRetry = 0, socketRef = 0, heartbeatTimer = null;
 let token = localStorage.getItem("menucast-screen-key") || "";
 const incoming = new URLSearchParams(location.hash.slice(1)).get("key");
 if (incoming) {
@@ -115,6 +118,7 @@ $("startPlayback").onclick = () => {
   });
 };
 function stop() {
+  epoch++;
   $("startPlayback").hidden = true;
   stopStrip();
   clearTimeout(timer);
@@ -243,17 +247,24 @@ function restartNow() {
   if (shellWaiting && applyShell()) return;
   location.reload();
 }
-async function activate() {
-  if (!pending) return;
-  await put("playlists", { active: pending, previous: active });
+function activate() {
+  const run = activating.then(swapPlaylist);
+  activating = run.catch(() => {
+  });
+  return run;
+}
+async function swapPlaylist() {
+  const next2 = pending;
+  if (!next2) return;
+  await put("playlists", { active: next2, previous: active });
   previous = active;
-  active = pending;
-  pending = null;
+  active = next2;
   index = 0;
+  if (pending === next2) pending = null;
   await cleanup();
 }
 async function cleanup() {
-  const keep = new Set([...(active == null ? void 0 : active.items) || [], ...(previous == null ? void 0 : previous.items) || [], ...(pending == null ? void 0 : pending.items) || []].map(mediaKey));
+  const keep = new Set([...(active == null ? void 0 : active.items) || [], ...(previous == null ? void 0 : previous.items) || [], ...(pending == null ? void 0 : pending.items) || [], ...(staged == null ? void 0 : staged.items) || []].map(mediaKey));
   for (const req of await cache.keys()) if (!keep.has(new URL(req.url).pathname)) await cache.delete(req);
 }
 async function next() {
@@ -285,6 +296,7 @@ async function advance() {
   document.body.classList.remove("closed");
   $("setup").hidden = true;
   stopped = false;
+  const mine = epoch;
   if (!active.items.length) {
     stop();
     return;
@@ -312,7 +324,9 @@ async function advance() {
   video.style.objectFit = active.fit;
   video.muted = active.muted;
   video.loop = item.type === "video" && list.length === 1;
-  if (!await cache.match(mediaKey(item))) {
+  const cached = await cache.match(mediaKey(item));
+  if (mine !== epoch) return;
+  if (!cached) {
     lastError = `Cached file missing: ${item.name}`;
     status = "Cache incomplete";
     timer = setTimeout(next, 5e3);
@@ -326,14 +340,19 @@ async function advance() {
     probing = true;
     const trail = [], failed = [];
     for (const mode of playOrder()) {
+      let source;
       try {
-        video.src = await sourceFor(item, mode);
+        source = await sourceFor(item, mode);
       } catch (error) {
+        if (mine !== epoch) return abandon();
         trail.push(`${mode}: ${error.message}`);
         failed.push(mode);
         continue;
       }
+      if (mine !== epoch) return abandon();
+      video.src = source;
       failure = mode === "mse" ? await Promise.race([tryPlay(), msePatience()]) : await tryPlay();
+      if (mine !== epoch) return abandon();
       if (!failure) {
         sourceMode = mode;
         failed.forEach(markBad);
@@ -374,6 +393,13 @@ async function advance() {
       preload.src = mediaKey(following);
     }
   }
+}
+function abandon() {
+  probing = false;
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+  video.hidden = true;
 }
 const sourceModes = ["cache", "blob", "mse", "stream"];
 let sourceMode = "cache", probing = false, blobUrl = "";
@@ -549,18 +575,28 @@ function evaluateSchedule() {
     void next();
   }
 }
-async function sync() {
+async function sync(urgent) {
   if (syncing || !token || !navigator.onLine) return;
   syncing = true;
   lastSync = Date.now();
   try {
     const response = await fetch("/api/device/manifest", { headers: auth(), cache: "no-store", signal: AbortSignal.timeout(15e3) });
     const manifest = await response.json();
+    revoked = response.status === 401;
+    if (revoked) throw new Error("This screen was disconnected in the dashboard. Open Details and choose Disconnect to pair it again.");
     if (!response.ok) throw new Error(manifest.error || "Cannot sync this screen.");
     if (!Array.isArray(manifest.items) || !manifest.items.length) throw new Error("No media has been published.");
     const missing = [];
     for (const item of manifest.items) if (!await cache.match(mediaKey(item))) missing.push(item);
-    if ((active == null ? void 0 : active.version) === manifest.version && !missing.length) return;
+    if ((active == null ? void 0 : active.version) === manifest.version && !missing.length) {
+      staged = null;
+      failedVersion = "";
+      failures = 0;
+      return;
+    }
+    if (urgent !== true && manifest.version === failedVersion && Date.now() < retryAt) return;
+    if (manifest.version !== failedVersion) failures = 0;
+    staged = manifest;
     const estimate = await navigator.storage.estimate();
     const needed = missing.reduce((sum, item) => sum + item.size, 0);
     if (estimate.quota && needed > estimate.quota - (estimate.usage || 0)) throw new Error("Not enough local storage. Current playlist is preserved.");
@@ -578,6 +614,9 @@ async function sync() {
       cachedCount++;
     }
     pending = manifest;
+    staged = null;
+    failedVersion = "";
+    failures = 0;
     lastError = "";
     if (stopped || !active) {
       await activate();
@@ -589,6 +628,11 @@ async function sync() {
     }
   } catch (error) {
     lastError = error.message;
+    if (staged) {
+      failedVersion = staged.version;
+      retryAt = Date.now() + Math.min(RETRY_MAX, RETRY_FIRST * 2 ** Math.min(failures++, 8));
+    }
+    if (error.name === "QuotaExceededError") staged = null;
     if (!active) {
       $("setup").hidden = false;
       message(lastError);
@@ -601,7 +645,7 @@ async function sync() {
   }
 }
 function updateDetails() {
-  $("connection").textContent = `${navigator.onLine ? "Online" : "Offline"} · ${status}`;
+  $("connection").textContent = `${!navigator.onLine ? "Offline" : revoked ? "Disconnected" : "Online"} · ${status}`;
   $("diagnosticText").textContent = `Screen: ${(active == null ? void 0 : active.screenName) || "Not connected"}
 Playlist: ${(active == null ? void 0 : active.playlistName) || "None"}
 State: ${status}
@@ -611,14 +655,20 @@ Last issue: ${lastError || "None"}
 Updates: ${live ? "live push connected" : "checked every 15 seconds"}`;
 }
 async function connectLive() {
-  if (socket) return;
+  if (socket || connecting) return;
+  connecting = true;
   clearTimeout(socketTimer);
   live = false;
   try {
     const response = await fetch("/api/device/config", { headers: auth(), cache: "no-store", signal: AbortSignal.timeout(1e4) });
+    if (!response.ok) {
+      if (response.status !== 401) retryLive(3e4);
+      return;
+    }
     const { realtime } = await response.json();
-    if (!response.ok || !realtime) return;
-    socket = new WebSocket(`${realtime.url.replace(/^http/, "ws")}/realtime/v1/websocket?apikey=${encodeURIComponent(realtime.key)}&vsn=1.0.0`);
+    if (!realtime) return;
+    const ws = new WebSocket(`${realtime.url.replace(/^http/, "ws")}/realtime/v1/websocket?apikey=${encodeURIComponent(realtime.key)}&vsn=1.0.0`);
+    socket = ws;
     const send = (topic, event, payload) => {
       if ((socket == null ? void 0 : socket.readyState) === 1) socket.send(JSON.stringify({ topic, event, payload, ref: String(++socketRef), join_ref: "1" }));
     };
@@ -638,17 +688,24 @@ async function connectLive() {
       if (message2.event === "phx_reply" && message2.topic === `realtime:${realtime.topic}`) {
         live = ((_a = message2.payload) == null ? void 0 : _a.status) === "ok";
         socketRetry = 0;
-      } else if (message2.event === "broadcast" && ((_b = message2.payload) == null ? void 0 : _b.event) === "sync") void sync();
+      } else if (message2.event === "broadcast" && ((_b = message2.payload) == null ? void 0 : _b.event) === "sync") void sync(true);
     };
-    socket.onclose = socket.onerror = () => {
+    ws.onclose = () => {
+      if (socket !== ws) return;
       live = false;
       clearInterval(heartbeatTimer);
       socket = null;
-      socketTimer = setTimeout(connectLive, Math.min(6e4, 2e3 * 2 ** Math.min(socketRetry++, 5)));
+      retryLive(Math.min(6e4, 2e3 * 2 ** Math.min(socketRetry++, 5)));
     };
   } catch {
-    socketTimer = setTimeout(connectLive, 3e4);
+    retryLive(3e4);
+  } finally {
+    connecting = false;
   }
+}
+function retryLive(delay) {
+  clearTimeout(socketTimer);
+  socketTimer = setTimeout(connectLive, delay);
 }
 async function heartbeat() {
   if (!active || !navigator.onLine) return;
@@ -775,7 +832,7 @@ async function boot() {
     setInterval(heartbeat, 3e4);
     void connectLive();
     window.addEventListener("online", () => {
-      void sync();
+      void sync(true);
       void connectLive();
     });
     document.addEventListener("visibilitychange", () => {
