@@ -102,6 +102,30 @@ test('a layout keeps its own video and picture fit', () => {
   assert.equal(state.screens[0].manifest.layout.videoFit, 'fill');
 });
 
+test('video only and image only layouts need that kind of media', () => {
+  const layout = type => ({ type, split: 65, carousel: 'scroll', speed: 'medium' });
+  const state = workspace();
+  assert.throws(() => applyAction(state, actionSchema.parse({ ...screen, layout: layout('only-video') })), /at least one video/);
+  const images = workspace();
+  applyAction(images, actionSchema.parse({ ...screen, layout: layout('only-image') }));
+  assert.equal(images.screens[0].manifest.layout.type, 'only-image');
+  const videos = workspace();
+  videos.playlists[0].items = [{ mediaId: 'clip', duration: 5 }];
+  assert.throws(() => applyAction(videos, actionSchema.parse({ ...screen, layout: layout('only-image') })), /at least one image/);
+  applyAction(videos, actionSchema.parse({ ...screen, layout: layout('only-video') }));
+});
+
+test('a screen keeps its orientation, also when an older dashboard saves it', () => {
+  const state = workspace();
+  const { screenId } = applyAction(state, actionSchema.parse({ ...screen, orientation: 'portrait-left' }));
+  assert.equal(state.screens[0].manifest.orientation, 'portrait-left');
+  applyAction(state, actionSchema.parse({ ...screen, type: 'updateScreen', id: screenId }));
+  assert.equal(state.screens[0].manifest.orientation, 'portrait-left');
+  applyAction(state, actionSchema.parse({ ...screen, type: 'updateScreen', id: screenId, orientation: 'landscape' }));
+  assert.equal(state.screens[0].manifest.orientation, 'landscape');
+  assert.equal(actionSchema.safeParse({ ...screen, orientation: 'diagonal' }).success, false);
+});
+
 test('layouts and actions from the network are validated', () => {
   assert.equal(layoutSchema.safeParse({ type: 'sideways', split: 65, carousel: 'scroll', speed: 'slow' }).success, false);
   assert.equal(layoutSchema.safeParse({ type: 'fullscreen', split: 5, carousel: 'scroll', speed: 'slow' }).success, false);

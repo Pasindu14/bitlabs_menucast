@@ -34,11 +34,12 @@ export function PlaylistDialog({ playlist, state, busy, close, save, uploader }:
   const dirty = JSON.stringify([name, description, layout, strip(rows)]) !== JSON.stringify([initial.name, initial.description, initial.layout, strip(initial.rows)]);
   const { requestClose, guard } = useDiscardGuard(dirty, close);
   const dual = layout.type === 'dual-video';
-  const timed = layout.type === 'fullscreen' || dual || layout.carousel === 'slide';
+  const timed = layout.type !== 'only-video' && (layout.type === 'fullscreen' || layout.type === 'only-image' || dual || layout.carousel === 'slide');
   const find = (id: string) => state.media.find(m => m.id === id);
   const badDuration = (row: Row) => find(row.mediaId)?.type === 'image' && !(row.duration >= 3 && row.duration <= 3600);
 
-  const shown = rows.filter(row => layout.type !== 'carousel' || find(row.mediaId)?.type === 'image');
+  const skipped = (type?: 'image' | 'video') => type === 'video' ? layout.type === 'carousel' || layout.type === 'only-image' : layout.type === 'only-video';
+  const shown = rows.filter(row => !skipped(find(row.mediaId)?.type));
   const videos = shown.filter(row => find(row.mediaId)?.type === 'video').length;
   const seconds = shown.filter(row => find(row.mediaId)?.type === 'image').reduce((sum, row) => sum + row.duration, 0);
   const summary = [plural(rows.length, 'item'), timed && seconds ? `${seconds}s of images` : '', videos ? plural(videos, 'video') : ''].filter(Boolean).join(' · ');
@@ -93,7 +94,7 @@ export function PlaylistDialog({ playlist, state, busy, close, save, uploader }:
           <div className="aspect-video w-14 shrink-0 overflow-hidden rounded sm:w-16">{media && <MediaThumb item={media}/>}</div>
           <span className="min-w-0 flex-1 basis-24 truncate text-xs font-medium">{media?.name || 'Missing media'}</span>
           {dual && media?.type === 'video' ? <Button type="button" size="sm" variant={row.zone ? 'secondary' : 'outline'} aria-label={`Item ${index + 1} plays on the ${row.zone ? 'right' : 'left'} side. Switch sides`} onClick={() => toggleSide(index)}><ArrowLeftRight/>{row.zone ? 'Right side' : 'Left side'}</Button>
-            : layout.type === 'carousel' && media?.type === 'video' ? <Badge variant="outline" className="text-xs">Not shown</Badge>
+            : media && skipped(media.type) ? <Badge variant="outline" className="text-xs">Not shown</Badge>
             : media?.type === 'image' && !timed ? <Badge variant="secondary" className="text-xs">In carousel</Badge>
             : media?.type === 'image' ? <div className="flex items-center gap-1"><Input aria-label={`Duration for item ${index + 1}`} type="number" inputMode="numeric" min={3} max={3600} aria-invalid={!!errors.items && badDuration(row)} value={row.duration} onChange={e => setRows(rows.map((it, i) => i === index ? { ...it, duration: Number(e.target.value) } : it))} className="h-8 w-16 text-xs"/><span className="text-xs text-muted-foreground">sec</span></div>
             : <Badge variant="secondary" className="text-xs">{needsVideo(layout.type) ? 'Video area' : 'Full video'}</Badge>}

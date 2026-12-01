@@ -205,6 +205,7 @@ const SPEEDS = { slow: 40, medium: 80, fast: 140 };
 const isSide = (item) => item.type === "video" && item.zone === "side";
 function mainItems(layout) {
   if (layout.type === "fullscreen") return active.items;
+  if (layout.type === "only-image") return active.items.filter((item) => item.type === "image");
   if (layout.type === "dual-video") return active.items.filter((item) => !isSide(item));
   return layout.type === "carousel" ? [] : active.items.filter((item) => item.type === "video");
 }
@@ -305,11 +306,16 @@ function stopStrip() {
   track.replaceChildren();
   strip.hidden = true;
 }
+function applyOrientation() {
+  document.body.dataset.orientation = active && active.orientation || "landscape";
+}
+const SINGLE_ZONE = ["fullscreen", "only-video", "only-image"];
 function applyLayout(layout) {
+  applyOrientation();
   document.body.dataset.layout = layout.type;
   stage.style.setProperty("--split", `${layout.split || 65}%`);
   main.hidden = layout.type === "carousel";
-  if (layout.type === "fullscreen") {
+  if (SINGLE_ZONE.indexOf(layout.type) >= 0) {
     stopStrip();
     return;
   }
@@ -735,6 +741,7 @@ video.onerror = () => {
 };
 function evaluateSchedule() {
   if (!active) return;
+  applyOrientation();
   let open;
   try {
     open = isBusinessOpen(active.schedule);

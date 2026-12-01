@@ -107,6 +107,7 @@ body[data-layout^=video-] #main {
 }
 body[data-layout^=video-portrait-] #main {
   flex: 0 0 56.25vh;
+  flex-basis: calc(var(--stage-height,100vh) * .5625);
   max-width: 70%;
 }
 body[data-layout=dual-video] #stage {
@@ -114,6 +115,7 @@ body[data-layout=dual-video] #stage {
 }
 body[data-layout=dual-video] #strip {
   flex: 0 0 56.25vh;
+  flex-basis: calc(var(--stage-height,100vh) * .5625);
   max-width: 50%;
   background: #000;
 }
@@ -359,6 +361,26 @@ body.closed:not(.quiet) #controls {
     width: 94%;
     justify-content: center;
   }
+}
+body[data-orientation^=portrait-] {
+  position: fixed;
+  width: 100vh;
+  height: 100vw;
+  transform-origin: 0 0;
+  --stage-height:100vw;
+}
+body[data-orientation=portrait-right] {
+  top: 0;
+  left: 100vw;
+  transform: rotate(90deg);
+}
+body[data-orientation=portrait-left] {
+  top: 100vh;
+  left: 0;
+  transform: rotate(-90deg);
+}
+body[data-orientation=upside-down] {
+  transform: rotate(180deg);
 }
 @media (prefers-reduced-motion: reduce) {
   #main .still,

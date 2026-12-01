@@ -1,12 +1,14 @@
 export type Media = { id: string; name: string; type: 'image' | 'video'; mime: string; size: number; sha256: string; storagePath: string; createdAt: string; demo?: boolean };
 /** `side` sends a video to the vertical column of the wide + vertical layout; other layouts ignore it. */
 export type PlaylistItem = { mediaId: string; duration: number; zone?: 'side' };
-export type LayoutType = 'fullscreen' | 'video-top' | 'video-bottom' | 'video-left' | 'video-right' | 'video-portrait-left' | 'video-portrait-right' | 'dual-video' | 'carousel';
+export type LayoutType = 'fullscreen' | 'only-video' | 'only-image' | 'video-top' | 'video-bottom' | 'video-left' | 'video-right' | 'video-portrait-left' | 'video-portrait-right' | 'dual-video' | 'carousel';
 /** `videoFit` and `imageFit` override the screen's own fit; leave them out to follow the screen. */
 export type Layout = { type: LayoutType; split: number; carousel: 'scroll' | 'slide'; speed: 'slow' | 'medium' | 'fast'; videoFit?: Fit; imageFit?: Fit };
 export const defaultLayout: Layout = { type: 'fullscreen', split: 65, carousel: 'scroll', speed: 'medium' };
 export const layoutOptions: { type: LayoutType; name: string; description: string }[] = [
   { type: 'fullscreen', name: 'Full screen', description: 'One item at a time, edge to edge.' },
+  { type: 'only-video', name: 'Video only', description: 'Videos full screen. A single video repeats without a pause.' },
+  { type: 'only-image', name: 'Image only', description: 'Pictures full screen, one at a time.' },
   { type: 'video-top', name: 'Video on top', description: 'Videos play above a carousel of images.' },
   { type: 'video-bottom', name: 'Video at bottom', description: 'Images carousel above, videos below.' },
   { type: 'video-left', name: 'Video on left', description: 'Videos on the left, images carousel on the right.' },
@@ -30,8 +32,17 @@ export const fitOptions: { value: Fit; label: string }[] = [
   { value: 'cover', label: 'Fill — no bars, edges cropped' },
   { value: 'fill', label: 'Stretch — no bars, shapes distort' },
 ];
-export type Manifest = { version: string; screenId: string; screenName: string; playlistName: string; layout?: Layout; immediate?: boolean; items: (Media & { duration: number; zone?: 'side' })[]; schedule: Schedule; fit: Fit; muted: boolean };
-export type Screen = { id: string; name: string; location: string; playlistId: string; tokenHash: string; createdAt: string; manifest?: Manifest; layout?: Layout; fit: Fit; muted: boolean };
+/** How the TV is mounted. The player turns everything it draws to match. */
+export const ORIENTATIONS = ['landscape', 'portrait-right', 'portrait-left', 'upside-down'] as const;
+export type Orientation = typeof ORIENTATIONS[number];
+export const orientationOptions: { value: Orientation; label: string }[] = [
+  { value: 'landscape', label: 'Landscape (normal)' },
+  { value: 'portrait-right', label: 'Portrait — turned 90° clockwise' },
+  { value: 'portrait-left', label: 'Portrait — turned 90° anticlockwise' },
+  { value: 'upside-down', label: 'Landscape — upside down' },
+];
+export type Manifest = { version: string; screenId: string; screenName: string; playlistName: string; layout?: Layout; immediate?: boolean; items: (Media & { duration: number; zone?: 'side' })[]; schedule: Schedule; fit: Fit; muted: boolean; orientation?: Orientation };
+export type Screen = { id: string; name: string; location: string; playlistId: string; tokenHash: string; createdAt: string; manifest?: Manifest; layout?: Layout; fit: Fit; muted: boolean; orientation?: Orientation };
 export type ScreenStatus = { id: string; lastSeen: string; version: string; state: string; cached: number; total: number; persistent: boolean; error?: string };
 export type AppState = { media: Media[]; playlists: Playlist[]; screens: Screen[]; schedule: Schedule; settings: { name: string }; activity: { id: string; text: string; at: string }[] };
 export type RestaurantSummary = { id: string; name: string; screens: number; media: number; playlists: number; online: number; createdAt: string };

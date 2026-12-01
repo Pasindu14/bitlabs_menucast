@@ -173,8 +173,10 @@ export function publishScreen(state: AppState, id: string, immediate = false) {
     const side = playlist.items.filter((item, index) => item.zone === 'side' && kinds[index] === 'video').length;
     if (!side || side === playlist.items.length) throw new AppError('This layout needs a video on the right side and something for the left. Edit the playlist and choose each video’s side.');
   }
+  if (layout.type === 'only-video' && !kinds.includes('video')) throw new AppError('The video only layout needs at least one video.');
+  if (layout.type === 'only-image' && !kinds.includes('image')) throw new AppError('The image only layout needs at least one image.');
   if (layout.type === 'carousel' && !kinds.includes('image')) throw new AppError('The image carousel layout needs at least one image.');
-  screen.manifest = { version: randomUUID(), screenId: screen.id, screenName: screen.name, playlistName: playlist.name, layout: structuredClone(layout), immediate, items: playlist.items.map(item => { const media = state.media.find(m => m.id === item.mediaId); if (!media) throw new AppError('Playlist contains missing media.'); return { ...media, duration: item.duration, ...(item.zone ? { zone: item.zone } : {}) }; }), schedule: structuredClone(state.schedule), fit: screen.fit, muted: screen.muted };
+  screen.manifest = { version: randomUUID(), screenId: screen.id, screenName: screen.name, playlistName: playlist.name, layout: structuredClone(layout), immediate, items: playlist.items.map(item => { const media = state.media.find(m => m.id === item.mediaId); if (!media) throw new AppError('Playlist contains missing media.'); return { ...media, duration: item.duration, ...(item.zone ? { zone: item.zone } : {}) }; }), schedule: structuredClone(state.schedule), fit: screen.fit, muted: screen.muted, orientation: screen.orientation };
 }
 export function deviceClient(token: string) { return createPublicClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, { global: { headers: { 'x-menucast-device-token': token } }, auth: { persistSession: false, autoRefreshToken: false } }); }
 export function deviceToken(request: Request) {

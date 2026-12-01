@@ -1,20 +1,20 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { AppState } from './types';
-import { defaultLayout, FITS } from './types';
+import { defaultLayout, FITS, ORIENTATIONS } from './types';
 import { activity, AppError, hash, publishScreen } from './server-store';
 import { restartClashMessage } from './restart';
 
 const id = z.string().min(1).max(100);
 const name = z.string().trim().min(1).max(80);
-export const layoutSchema = z.object({ type: z.enum(['fullscreen', 'video-top', 'video-bottom', 'video-left', 'video-right', 'video-portrait-left', 'video-portrait-right', 'dual-video', 'carousel']), split: z.number().int().min(30).max(80), carousel: z.enum(['scroll', 'slide']), speed: z.enum(['slow', 'medium', 'fast']), videoFit: z.enum(FITS).optional(), imageFit: z.enum(FITS).optional() });
+export const layoutSchema = z.object({ type: z.enum(['fullscreen', 'only-video', 'only-image', 'video-top', 'video-bottom', 'video-left', 'video-right', 'video-portrait-left', 'video-portrait-right', 'dual-video', 'carousel']), split: z.number().int().min(30).max(80), carousel: z.enum(['scroll', 'slide']), speed: z.enum(['slow', 'medium', 'fast']), videoFit: z.enum(FITS).optional(), imageFit: z.enum(FITS).optional() });
 const hours = z.object({ enabled: z.boolean(), open: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), close: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) });
 export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('savePlaylist'), id: id.optional(), name, description: z.string().max(240), layout: layoutSchema.optional(), items: z.array(z.object({ mediaId: id, duration: z.number().int().min(3).max(3600), zone: z.literal('side').optional() })).max(100) }),
   z.object({ type: z.literal('deletePlaylist'), id }),
   z.object({ type: z.literal('publish'), id }),
-  z.object({ type: z.literal('createScreen'), name, location: z.string().max(100), playlistId: id, layout: layoutSchema.nullable().optional(), fit: z.enum(FITS), muted: z.boolean() }),
-  z.object({ type: z.literal('updateScreen'), id, name, location: z.string().max(100), playlistId: id, layout: layoutSchema.nullable().optional(), fit: z.enum(FITS), muted: z.boolean() }),
+  z.object({ type: z.literal('createScreen'), name, location: z.string().max(100), playlistId: id, layout: layoutSchema.nullable().optional(), fit: z.enum(FITS), muted: z.boolean(), orientation: z.enum(ORIENTATIONS).optional() }),
+  z.object({ type: z.literal('updateScreen'), id, name, location: z.string().max(100), playlistId: id, layout: layoutSchema.nullable().optional(), fit: z.enum(FITS), muted: z.boolean(), orientation: z.enum(ORIENTATIONS).optional() }),
   z.object({ type: z.literal('pushScreen'), id }),
   z.object({ type: z.literal('rotateScreen'), id }),
   z.object({ type: z.literal('deleteScreen'), id }),
@@ -49,11 +49,11 @@ export function applyAction(state: AppState, input: z.infer<typeof actionSchema>
     case 'createScreen': {
       if (!state.playlists.some(p => p.id === input.playlistId)) throw new AppError('Choose an existing playlist.');
       const token = randomBytes(32).toString('hex');
-      const screen = { id: randomUUID(), name: input.name, location: input.location, playlistId: input.playlistId, layout: input.layout || undefined, fit: input.fit, muted: input.muted, tokenHash: hash(token), createdAt: now };
+      const screen = { id: randomUUID(), name: input.name, location: input.location, playlistId: input.playlistId, layout: input.layout || undefined, fit: input.fit, muted: input.muted, orientation: input.orientation, tokenHash: hash(token), createdAt: now };
       state.screens.push(screen); publishScreen(state, screen.id); activity(state, `Added screen “${screen.name}”.`); return { token, screenId: screen.id };
     }
     case 'pushScreen': { publishScreen(state, input.id, true); activity(state, `Pushed the latest changes to “${foundScreen!.name}”.`); return {}; }
-    case 'updateScreen': { Object.assign(foundScreen!, { name: input.name, location: input.location, playlistId: input.playlistId, layout: input.layout || undefined, fit: input.fit, muted: input.muted }); publishScreen(state, input.id, true); activity(state, `Updated screen “${input.name}”.`); return {}; }
+    case 'updateScreen': { Object.assign(foundScreen!, { name: input.name, location: input.location, playlistId: input.playlistId, layout: input.layout || undefined, fit: input.fit, muted: input.muted, orientation: input.orientation ?? foundScreen!.orientation }); publishScreen(state, input.id, true); activity(state, `Updated screen “${input.name}”.`); return {}; }
     case 'rotateScreen': { const token = randomBytes(32).toString('hex'); foundScreen!.tokenHash = hash(token); activity(state, `Created a new connection key for “${foundScreen!.name}”.`); return { token, screenId: input.id }; }
     case 'deleteScreen': { state.screens = state.screens.filter(s => s.id !== input.id); activity(state, 'Removed a screen. Its connection key is revoked.'); return {}; }
     case 'deleteMedia': {

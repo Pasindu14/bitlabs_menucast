@@ -88,6 +88,7 @@ const SPEEDS = { slow: 40, medium: 80, fast: 140 };
 const isSide = item => item.type === 'video' && item.zone === 'side';
 function mainItems(layout) {
   if (layout.type === 'fullscreen') return active.items;
+  if (layout.type === 'only-image') return active.items.filter(item => item.type === 'image');
   if (layout.type === 'dual-video') return active.items.filter(item => !isSide(item));
   return layout.type === 'carousel' ? [] : active.items.filter(item => item.type === 'video');
 }
@@ -149,10 +150,14 @@ function stopStrip() {
   stopSide(); stripToken++; stripKey = null; clearTimeout(stripTimer); stripAnim?.cancel(); stripAnim = null;
   track.replaceChildren(); strip.hidden = true;
 }
+// For TVs mounted sideways or upside down. Older playlists carry no orientation and stay as they are.
+function applyOrientation() { document.body.dataset.orientation = (active && active.orientation) || 'landscape'; }
+const SINGLE_ZONE = ['fullscreen', 'only-video', 'only-image'];
 function applyLayout(layout) {
+  applyOrientation();
   document.body.dataset.layout = layout.type; stage.style.setProperty('--split', `${layout.split || 65}%`);
   main.hidden = layout.type === 'carousel';
-  if (layout.type === 'fullscreen') { stopStrip(); return; }
+  if (SINGLE_ZONE.indexOf(layout.type) >= 0) { stopStrip(); return; }
   if (stripKey === active.version) return;
   stopStrip(); stripKey = active.version;
   if (layout.type === 'dual-video') void startSide(active.items.filter(isSide));
@@ -397,6 +402,7 @@ video.onended = () => { void next(); };
 video.onerror = () => { if (!video.getAttribute('src') || stopped || probing) return; lastError = 'Video format unsupported or playback failed.'; clearTimeout(timer); timer = setTimeout(next, 3000); };
 function evaluateSchedule() {
   if (!active) return;
+  applyOrientation();
   let open;
   try { open = isBusinessOpen(active.schedule); } catch { lastError = 'Schedule timezone is not supported on this device.'; open = false; }
   document.body.classList.toggle('closed', !open);

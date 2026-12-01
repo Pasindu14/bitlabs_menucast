@@ -47,6 +47,7 @@ async function boot({ stored, files = [], token = OLD, hash = '', fetch = offlin
   });
   const $ = id => { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); };
   $('setup').hidden = false;
+  const body = element();
   const db = { transaction: () => { const tx = { objectStore: () => ({
     put: (value, name) => { saved.set(name, value); setImmediate(() => tx.oncomplete?.()); },
     get: name => { const request = {}; setImmediate(() => { request.result = saved.get(name); request.onsuccess?.(); }); return request; },
@@ -62,7 +63,7 @@ async function boot({ stored, files = [], token = OLD, hash = '', fetch = offlin
     setInterval: (fn, delay) => { intervals.push({ fn, delay }); return intervals.length; }, clearInterval() {},
     indexedDB: { open: () => { const request = {}; setImmediate(() => { request.result = db; request.onsuccess(); }); return request; } },
     caches: { open: async () => cache, delete: async () => { wiped++; cached.clear(); } },
-    window: { isSecureContext: true, addEventListener() {} }, document: { getElementById: $, addEventListener() {}, body: element(), documentElement: element(), head: element() },
+    window: { isSecureContext: true, addEventListener() {} }, document: { getElementById: $, addEventListener() {}, body, documentElement: element(), head: element() },
     navigator: { onLine: true, storage: { estimate: async () => ({ quota: 1e9, usage: 0 }), persist: async () => true }, serviceWorker: worker },
     sessionStorage: { getItem: name => session.get(name) ?? null, setItem: (name, value) => session.set(name, String(value)), removeItem: name => session.delete(name) },
     location: { hash, search: '', pathname: '/player/', reload: () => { reloads++; } }, history: { replaceState() {} }, performance: { now: () => 0 }, WebSocket: class { send() {} },
@@ -74,7 +75,7 @@ async function boot({ stored, files = [], token = OLD, hash = '', fetch = offlin
   await settle();
   /** Runs the pending playback timers with this delay, as the clock would. */
   const play = async delay => { const due = timers.filter(t => !t.cleared && !t.ran && t.delay === delay); for (const timer of due) { timer.ran = true; await timer.fn(); await settle(); } return due.length; };
-  return { player: sandbox.player, cached, saved, storage, intervals, registrations, calls, timers, $, play, sync: async urgent => { await sandbox.player.sync(urgent); await settle(); }, reloads: () => reloads, wiped: () => wiped };
+  return { body, player: sandbox.player, cached, saved, storage, intervals, registrations, calls, timers, $, play, sync: async urgent => { await sandbox.player.sync(urgent); await settle(); }, reloads: () => reloads, wiped: () => wiped };
 }
 
 test('one lost file and no server: nothing is deleted and the rest keeps playing', async () => {
@@ -184,6 +185,26 @@ test('a worker that does not take over gets one quick reload, then slow retries'
   await second.play(60000);
   assert.equal(second.reloads(), 1);
   assert.equal(second.cached.size, 1, 'content is untouched');
+});
+
+test('video only and image only play just their kind', async () => {
+  const photo = media('photo'), clip = media('clip', 'video');
+  for (const [type, expected] of [['only-image', 'photo'], ['only-video', 'clip']]) {
+    const active = { ...manifest('v1', [photo, clip]), layout: { type } };
+    const tv = await boot({ stored: { active, previous: null }, files: [photo, clip] });
+    assert.equal(tv.player.state().status, 'Playing');
+    assert.equal(tv.$(expected === 'clip' ? 'video' : 'imageNext').src, key(expected === 'clip' ? clip : photo));
+    assert.equal(tv.$(expected === 'clip' ? 'imageNext' : 'video').src || '', '', `${type} leaves the other kind alone`);
+  }
+});
+
+test('the screen turns to the saved orientation, even while closed', async () => {
+  const photo = media('photo');
+  const closed = { enabled: true, timezone: 'Europe/Rome', days: Array.from({ length: 7 }, () => ({ enabled: false, open: '08:00', close: '22:00' })), exceptions: [] };
+  for (const extra of [{ orientation: 'portrait-right' }, { orientation: 'portrait-right', schedule: closed }, {}]) {
+    const tv = await boot({ stored: { active: { ...manifest('v1', [photo]), ...extra }, previous: null }, files: [photo] });
+    assert.equal(tv.body.dataset.orientation, extra.orientation || 'landscape');
+  }
 });
 
 test('video modes flagged as unusable are still tried after streaming', async () => {
