@@ -37,3 +37,26 @@ export function isBusinessOpen(schedule, now = /* @__PURE__ */ new Date()) {
   }
   return false;
 }
+export const DEFAULT_RESTART = { enabled: true, time: "04:00" };
+const RESTART_WINDOW_MINUTES = 30;
+export function restartWindowKey(schedule, now = /* @__PURE__ */ new Date()) {
+  const restart = schedule && schedule.restart || DEFAULT_RESTART;
+  if (!restart.enabled) return null;
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+    timeZone: schedule && schedule.timezone || void 0,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(now).map((p) => [p.type, p.value]));
+  const minute = Number(parts.hour) * 60 + Number(parts.minute);
+  const target = Number(restart.time.split(":")[0]) * 60 + Number(restart.time.split(":")[1]);
+  if ((minute - target + 1440) % 1440 >= RESTART_WINDOW_MINUTES) return null;
+  const date = `${parts.year}-${parts.month}-${parts.day}`;
+  if (minute >= target) return date;
+  const previous = /* @__PURE__ */ new Date(`${date}T12:00:00Z`);
+  previous.setUTCDate(previous.getUTCDate() - 1);
+  return previous.toISOString().slice(0, 10);
+}

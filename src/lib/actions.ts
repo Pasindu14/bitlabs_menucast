@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AppState } from './types';
 import { defaultLayout } from './types';
 import { activity, AppError, hash, publishScreen } from './server-store';
+import { restartClashMessage } from './restart';
 
 const id = z.string().min(1).max(100);
 const name = z.string().trim().min(1).max(80);
@@ -18,7 +19,7 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('rotateScreen'), id }),
   z.object({ type: z.literal('deleteScreen'), id }),
   z.object({ type: z.literal('deleteMedia'), id }),
-  z.object({ type: z.literal('saveSchedule'), schedule: z.object({ enabled: z.boolean(), timezone: z.string().refine(value => { try { new Intl.DateTimeFormat('en', { timeZone: value }); return true; } catch { return false; } }, 'Enter a valid IANA timezone.'), days: z.array(hours).length(7), exceptions: z.array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), closed: z.boolean(), open: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), close: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) })).max(100) }) }),
+  z.object({ type: z.literal('saveSchedule'), schedule: z.object({ enabled: z.boolean(), timezone: z.string().refine(value => { try { new Intl.DateTimeFormat('en', { timeZone: value }); return true; } catch { return false; } }, 'Enter a valid IANA timezone.'), days: z.array(hours).length(7), exceptions: z.array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), closed: z.boolean(), open: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), close: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) })).max(100), restart: z.object({ enabled: z.boolean(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) }).optional() }).superRefine((schedule, ctx) => { const message = restartClashMessage(schedule); if (message) ctx.addIssue({ code: 'custom', path: ['restart', 'time'], message }); }) }),
   z.object({ type: z.literal('saveSettings'), name }),
 ]);
 export function applyAction(state: AppState, input: z.infer<typeof actionSchema>) {

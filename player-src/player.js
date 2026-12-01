@@ -1,11 +1,11 @@
 import './polyfills.js';
-import { isBusinessOpen } from './schedule.js';
+import { isBusinessOpen, restartWindowKey } from './schedule.js';
 const $ = id => document.getElementById(id);
 const MEDIA = 'menucast-media-v1';
 const video = $('video'), image = $('image'), stage = $('stage'), main = $('main'), strip = $('strip'), track = $('track');
 let active = null, pending = null, previous = null, index = 0, current = null, timer = null, quietTimer = null;
 let syncing = false, transitioning = false, stopped = true, persistent = false, cachedCount = 0, lastError = '', db, cache, lastProgress = Date.now(), lastTime = -1, status = 'Starting';
-let shellWaiting = 0, shellRegistration = null;
+let shellWaiting = 0, shellRegistration = null, restartDue = 0;
 let stripKey = null, stripToken = 0, stripAnim = null, stripTimer = null;
 let live = false, lastSync = 0, socket = null, socketTimer = null, socketRetry = 0, socketRef = 0, heartbeatTimer = null;
 let token = localStorage.getItem('menucast-screen-key') || '';
@@ -85,6 +85,17 @@ function applyShell() {
   navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
   shellRegistration.waiting.postMessage('skip-waiting'); shellWaiting = 0; return true;
 }
+// Nightly restart clears memory TV browsers leak over days of video. While the screen is dark it restarts at once;
+// during playback it waits for the next item, and forces it after 10 minutes (e.g. one very long video).
+function checkRestart() {
+  if (!active || performance.now() < 3600000) return; // just started: already fresh, and avoids restart loops
+  if (restartDue) { if (Date.now() - restartDue > 600000) restartNow(); return; }
+  let key; try { key = restartWindowKey(active.schedule); } catch { return; }
+  if (!key || localStorage.getItem('menucast-restart-day') === key) return;
+  localStorage.setItem('menucast-restart-day', key); restartDue = Date.now();
+  if (stopped) restartNow();
+}
+function restartNow() { if (shellWaiting && applyShell()) return; location.reload(); }
 async function activate() {
   if (!pending) return;
   // One IndexedDB record switches the entire playlist atomically after verification.
@@ -106,6 +117,7 @@ async function advance() {
   try { await activate(); } catch (error) { lastError = `Could not activate update: ${error.message}`; pending = null; }
   if (!active || !isBusinessOpen(active.schedule)) { evaluateSchedule(); return; }
   if (shellWaiting && Date.now() - shellWaiting > 600000 && !active.schedule.enabled && applyShell()) return;
+  if (restartDue) { restartNow(); return; }
   document.body.classList.remove('closed'); $('setup').hidden = true; stopped = false;
   if (!active.items.length) { stop(); return; }
   const layout = active.layout || { type: 'fullscreen' }; applyLayout(layout);
@@ -339,7 +351,7 @@ async function boot() {
       }
     }
     await sync(); await heartbeat(); updateDetails(); wake();
-    setInterval(() => { evaluateSchedule(); updateDetails(); if (current?.type === 'video' && !stopped && !video.paused) { if (video.currentTime !== lastTime) { const wrapped = video.loop && video.currentTime < lastTime; lastTime = video.currentTime; lastProgress = Date.now(); if (wrapped && (pending || shellWaiting)) void next(); } else if (Date.now() - lastProgress > 30000) { lastError = 'Stalled video skipped.'; void next(); } } }, 1000);
+    setInterval(() => { evaluateSchedule(); checkRestart(); updateDetails(); if (current?.type === 'video' && !stopped && !video.paused) { if (video.currentTime !== lastTime) { const wrapped = video.loop && video.currentTime < lastTime; lastTime = video.currentTime; lastProgress = Date.now(); if (wrapped && (pending || shellWaiting || restartDue)) void next(); } else if (Date.now() - lastProgress > 30000) { lastError = 'Stalled video skipped.'; void next(); } } }, 1000);
     setInterval(() => { if (!live || Date.now() - lastSync > 60000) void sync(); }, 15000); setInterval(heartbeat, 30000); void connectLive();
     window.addEventListener('online', () => { void sync(); void connectLive(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { evaluateSchedule(); void sync(); } });

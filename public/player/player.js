@@ -1,12 +1,12 @@
 /* GENERATED from player-src by tools/build-player.mjs. Do not edit. */
 import "./polyfills.js";
-import { isBusinessOpen } from "./schedule.js";
+import { isBusinessOpen, restartWindowKey } from "./schedule.js";
 const $ = (id) => document.getElementById(id);
 const MEDIA = "menucast-media-v1";
 const video = $("video"), image = $("image"), stage = $("stage"), main = $("main"), strip = $("strip"), track = $("track");
 let active = null, pending = null, previous = null, index = 0, current = null, timer = null, quietTimer = null;
 let syncing = false, transitioning = false, stopped = true, persistent = false, cachedCount = 0, lastError = "", db, cache, lastProgress = Date.now(), lastTime = -1, status = "Starting";
-let shellWaiting = 0, shellRegistration = null;
+let shellWaiting = 0, shellRegistration = null, restartDue = 0;
 let stripKey = null, stripToken = 0, stripAnim = null, stripTimer = null;
 let live = false, lastSync = 0, socket = null, socketTimer = null, socketRetry = 0, socketRef = 0, heartbeatTimer = null;
 let token = localStorage.getItem("menucast-screen-key") || "";
@@ -222,6 +222,27 @@ function applyShell() {
   shellWaiting = 0;
   return true;
 }
+function checkRestart() {
+  if (!active || performance.now() < 36e5) return;
+  if (restartDue) {
+    if (Date.now() - restartDue > 6e5) restartNow();
+    return;
+  }
+  let key;
+  try {
+    key = restartWindowKey(active.schedule);
+  } catch {
+    return;
+  }
+  if (!key || localStorage.getItem("menucast-restart-day") === key) return;
+  localStorage.setItem("menucast-restart-day", key);
+  restartDue = Date.now();
+  if (stopped) restartNow();
+}
+function restartNow() {
+  if (shellWaiting && applyShell()) return;
+  location.reload();
+}
 async function activate() {
   if (!pending) return;
   await put("playlists", { active: pending, previous: active });
@@ -257,6 +278,10 @@ async function advance() {
     return;
   }
   if (shellWaiting && Date.now() - shellWaiting > 6e5 && !active.schedule.enabled && applyShell()) return;
+  if (restartDue) {
+    restartNow();
+    return;
+  }
   document.body.classList.remove("closed");
   $("setup").hidden = true;
   stopped = false;
@@ -730,13 +755,14 @@ async function boot() {
     wake();
     setInterval(() => {
       evaluateSchedule();
+      checkRestart();
       updateDetails();
       if ((current == null ? void 0 : current.type) === "video" && !stopped && !video.paused) {
         if (video.currentTime !== lastTime) {
           const wrapped = video.loop && video.currentTime < lastTime;
           lastTime = video.currentTime;
           lastProgress = Date.now();
-          if (wrapped && (pending || shellWaiting)) void next();
+          if (wrapped && (pending || shellWaiting || restartDue)) void next();
         } else if (Date.now() - lastProgress > 3e4) {
           lastError = "Stalled video skipped.";
           void next();

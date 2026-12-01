@@ -1,5 +1,5 @@
 /* GENERATED from player-src by tools/build-player.mjs. Do not edit. */
-const SHELL = "menucast-shell-v14";
+const SHELL = "menucast-shell-v15";
 const MEDIA = "menucast-media-v1";
 const FILES = ["/player/", "/player/index.html", "/player/player.js", "/player/player.css", "/player/schedule.js", "/player/polyfills.js", "/player/mp4box.js", "/player/manifest.webmanifest", "/player/icon.svg"];
 self.addEventListener("install", (event) => {
