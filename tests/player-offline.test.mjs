@@ -15,7 +15,10 @@ const bundle = (await build({
   bundle: true, write: false, format: 'iife', logLevel: 'silent',
 })).outputFiles[0].text;
 
-const settle = async () => { for (let i = 0; i < 60; i++) await new Promise(resolve => setImmediate(resolve)); };
+// Hashing runs on another thread and takes as long as the machine needs, so waiting a fixed number of ticks is not enough.
+let hashing = 0;
+const crypto = { subtle: { digest: async (...args) => { hashing++; try { return await webcrypto.subtle.digest(...args); } finally { hashing--; } } } };
+const settle = async () => { for (let quiet = 0; quiet < 60; quiet = hashing ? 0 : quiet + 1) await new Promise(resolve => setImmediate(resolve)); };
 const sha = text => createHash('sha256').update(text).digest('hex');
 const OLD = 'a'.repeat(64), NEW = 'b'.repeat(64);
 const media = (id, type = 'image') => ({ id, name: id, type, mime: type === 'video' ? 'video/mp4' : 'image/png', size: id.length, sha256: sha(id), duration: 10 });
@@ -47,7 +50,7 @@ async function boot({ stored, files = [], token = OLD, hash = '', fetch = offlin
   };
   const calls = [];
   const sandbox = {
-    console, URL, URLSearchParams, Response, TextEncoder, crypto: webcrypto, AbortSignal, Image: class { decode() { return Promise.resolve(); } },
+    console, URL, URLSearchParams, Response, TextEncoder, crypto, AbortSignal, Image: class { decode() { return Promise.resolve(); } },
     setTimeout: (fn, delay) => { timers.push({ fn, delay }); return timers.length; }, clearTimeout: id => { if (timers[id - 1]) timers[id - 1].cleared = true; },
     setInterval: (fn, delay) => { intervals.push({ fn, delay }); return intervals.length; }, clearInterval() {},
     indexedDB: { open: () => { const request = {}; setImmediate(() => { request.result = db; request.onsuccess(); }); return request; } },
