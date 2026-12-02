@@ -9,11 +9,11 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  /* Bitlabs Sans J everywhere (src/fonts/bitlabs-sans-j): Bitlabs letters sized like Jost, so layouts keep their measure. */
-  --font-sans: var(--font-bitlabs-j);
-  --font-display: var(--font-bitlabs-j);
+  /* Bitlabs Sans Display everywhere (src/fonts/bitlabs-fonts): its tighter spacing is the console's look. */
+  --font-sans: var(--font-bitlabs-display);
+  --font-display: var(--font-bitlabs-display);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-bitlabs-j);
+  --font-heading: var(--font-bitlabs-display);
 
   /* Neutrals and accent, by name, for places shadcn tokens do not cover. */
   --color-canvas: #F7F7F8;
