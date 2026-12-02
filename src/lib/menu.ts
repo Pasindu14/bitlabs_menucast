@@ -15,7 +15,7 @@ export const PORTIONS = [1, 1.5, 2] as const;
 /** The look of the guest page: pizza slices drawn from ingredients, or coffee cups drawn from their layers. */
 export const MENU_STYLES = ['pizzeria', 'caffe'] as const;
 export type MenuStyle = typeof MENU_STYLES[number];
-export const CUP_IDS = ['espresso', 'corretto', 'shakerato', 'shakeratoCorretto', 'crema', 'americano', 'orzo', 'orzoGrande', 'latte', 'macchiato', 'cappuccino', 'marocchino', 'tea', 'chocolate'] as const;
+export const CUP_IDS = ['espresso', 'corretto', 'shakerato', 'shakeratoCorretto', 'crema', 'americano', 'orzo', 'orzoGrande', 'latte', 'macchiato', 'cappuccino', 'marocchino', 'tea', 'chocolate', 'spritz', 'wine', 'sparkling', 'amaro', 'orangeJuice', 'juice', 'water', 'brioche', 'briocheFilled', 'bombolone', 'toast', 'panino'] as const;
 
 export type MenuSection = { id: string; kind: SectionKind; title: Txt; sub?: Txt };
 export type MenuItem = {

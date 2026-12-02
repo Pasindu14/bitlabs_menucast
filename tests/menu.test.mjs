@@ -87,7 +87,7 @@ test('the café menu file is valid and its page draws a cup for every coffee', a
   const html = cafeBody(model, 'en');
   assert.equal((html.match(/class="group"/g) || []).length, 9); // four coffee groups + one card per other section
   assert.ok(html.includes('Con il latte') === false && html.includes('With milk'));
-  assert.equal((html.match(/class="cup-svg"/g) || []).length, 16);
+  assert.equal((html.match(/class="cup-svg"/g) || []).length, 28); // every item is drawn
   for (const key of CUP_KEYS) assert.ok(cup(key, { id: key }).startsWith('<svg'));
   const draft = structuredClone(cafe); draft.items[0].name.it = '<script>x()</script>';
   const evil = buildCafe(buildPublicMenu(draft, 'X', 'x-y', undefined, '2026-12-02T10:00:00Z'));

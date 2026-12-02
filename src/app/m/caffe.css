@@ -135,3 +135,9 @@ html.mc-vt-lang::view-transition-new(root) { animation: lang-in .32s .06s var(--
 .mc .s-al li i { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 99px; background: var(--mint); color: var(--green); font-style: normal; font-weight: 800; font-size: 13px; }
 .mc .s-note { margin: 10px 0 0; color: var(--mute); font-size: 14.5px; }
 .mc .foot a { color: var(--green); font-weight: 700; text-decoration: none; }
+
+/* Bubbles rise in spritz and spumante (only where motion is welcome). */
+@media (prefers-reduced-motion: no-preference) {
+  .mc .bubble { animation: bubble 2.6s calc(var(--i) * .37s) ease-in infinite; }
+  @keyframes bubble { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: .8; } 100% { transform: translateY(-22px); opacity: 0; } }
+}

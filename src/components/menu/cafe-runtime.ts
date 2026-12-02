@@ -1,5 +1,5 @@
 import { pick, type Lang, type PublicMenu } from '@/lib/menu';
-import { buildCafe, CAFE_UI, cafeChips, cafeFoot, cafeMenu, cafeSheet, type CafeItem } from './cafe-view';
+import { buildCafe, CAFE_UI, cafeChips, cafeFoot, cafeMenu, cafeSheet, heroCup, heroForNow, type CafeItem } from './cafe-view';
 
 /** What the café page does after the first paint: language, sticky sections rail, and the cup sheet. Returns a cleanup. */
 export function mountCafe(root: HTMLElement, menu: PublicMenu) {
@@ -120,6 +120,10 @@ export function mountCafe(root: HTMLElement, menu: PublicMenu) {
   });
   on(window, 'resize', () => moveIndicator(false));
   document.fonts?.ready.then(() => moveIndicator(false));
+
+  // The server painted an espresso; at breakfast or aperitivo time the hero pours that hour's drink instead.
+  const now = heroForNow(model), hero = $('.hero-cup .cup');
+  if (hero && now !== 'espresso') hero.innerHTML = heroCup(now);
 
   // The server painted Italian; switch once if this phone reads English.
   if (lang !== 'it') render(); else { spy(true); moveIndicator(false); }

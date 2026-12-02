@@ -413,7 +413,8 @@
       "tags": [],
       "portion": 1,
       "custom": false,
-      "hidden": false
+      "hidden": false,
+      "cup": "brioche"
     },
     {
       "id": "cola-brioche-farcite",
@@ -432,7 +433,8 @@
       "tags": [],
       "portion": 1,
       "custom": false,
-      "hidden": false
+      "hidden": false,
+      "cup": "briocheFilled"
     },
     {
       "id": "cola-bombolone-farcito",
@@ -451,7 +453,8 @@
       "tags": [],
       "portion": 1,
       "custom": false,
-      "hidden": false
+      "hidden": false,
+      "cup": "bombolone"
     },
     {
       "id": "cald-te-e-tisane",
@@ -510,7 +513,8 @@
       "tags": [],
       "portion": 1,
       "custom": false,
-      "hidden": false
+      "hidden": false,
+      "cup": "orangeJuice"
     },
     {
       "id": "fres-succo-di-frutta",
@@ -529,7 +533,8 @@
       "tags": [],
       "portion": 1,
       "custom": false,
-      "hidden": false
+      "hidden": false,
+      "cup": "juice"
     },
     {
       "id": "fres-acqua-naturale",
@@ -548,7 +553,8 @@
       "tags": [],
       "portion": 1,
       "custom": false,
-      "hidden": false
+      "hidden": false,
+      "cup": "water"
     },
     {
       "id": "snac-toast",
@@ -567,7 +573,8 @@
       "tags": [],
       "portion": 1,
       "custom": false,
-      "hidden": false
+      "hidden": false,
+      "cup": "toast"
     },
     {
       "id": "snac-panini-farciti",
@@ -586,7 +593,8 @@
       "tags": [],
       "portion": 1,
       "custom": false,
-      "hidden": false
+      "hidden": false,
+      "cup": "panino"
     },
     {
       "id": "aper-spritz",
@@ -605,7 +613,8 @@
       "tags": [],
       "portion": 1,
       "custom": false,
-      "hidden": false
+      "hidden": false,
+      "cup": "spritz"
     },
     {
       "id": "aper-calice-di-vino",
@@ -624,7 +633,8 @@
       "tags": [],
       "portion": 1,
       "custom": false,
-      "hidden": false
+      "hidden": false,
+      "cup": "wine"
     },
     {
       "id": "aper-spumante",
@@ -643,7 +653,8 @@
       "tags": [],
       "portion": 1,
       "custom": false,
-      "hidden": false
+      "hidden": false,
+      "cup": "sparkling"
     },
     {
       "id": "aper-amari",
@@ -662,7 +673,8 @@
       "tags": [],
       "portion": 1,
       "custom": false,
-      "hidden": false
+      "hidden": false,
+      "cup": "amaro"
     }
   ]
 }

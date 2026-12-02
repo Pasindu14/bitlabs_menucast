@@ -59,7 +59,8 @@ export function cafeBody(model: CafeModel, lang: Lang) {
 
 export function cafeSheet(item: CafeItem, lang: Lang) {
   const t = CAFE_UI[lang];
-  const inside = item.cup ? `<p class="s-label">${esc(t.inside)}</p><ul class="layers">${layersOf(item.cup).map(([k]) => `<li><i style="background:${layerColor(k)}"></i>${esc(LAYER_NAMES[k]?.[lang] ?? k)}</li>`).join('')}</ul>` : '';
+  // The layer key only helps when there is more than one layer (a spritz is just spritz).
+  const inside = item.cup && layersOf(item.cup).length > 1 ? `<p class="s-label">${esc(t.inside)}</p><ul class="layers">${layersOf(item.cup).map(([k]) => `<li><i style="background:${layerColor(k)}"></i>${esc(LAYER_NAMES[k]?.[lang] ?? k)}</li>`).join('')}</ul>` : '';
   const al = item.allergens.length ? `<p class="s-label">${esc(t.contains)}</p><ul class="s-al">${item.allergens.map(n => `<li><i>${n}${item.maybe.includes(n) ? '*' : ''}</i>${esc(ALLERGENS[lang][n - 1])}</li>`).join('')}</ul>${item.maybe.length ? `<p class="s-note">${esc(t.maybe)}</p>` : ''}` : '';
   const desc = pick(item.description, lang), size = pick(item.size, lang);
   return `${item.cup ? `<div class="s-cup"><span class="cup pour">${cup(item.cup, { steam: true, id: `s-${item.key}` })}</span></div>` : '<div class="s-pad"></div>'}
@@ -67,4 +68,11 @@ export function cafeSheet(item: CafeItem, lang: Lang) {
     ${size ? `<p class="s-size">${esc(size)}</p>` : ''}${desc ? `<p class="s-desc">${esc(desc)}</p>` : ''}${inside}${al}
     <button type="button" class="s-close" data-act="close">${esc(t.close)}</button>`;
 }
-export const heroCup = () => cup('espresso', { steam: true, id: 'hero' });
+export const heroCup = (key = 'espresso') => cup(key, { steam: true, id: 'hero' });
+
+/** The drink the hero shows at this hour in Rome: cappuccino for breakfast, espresso by day, spritz from aperitivo time. */
+export function heroForNow(model: CafeModel, now = new Date()) {
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Rome' }).format(now));
+  const wanted = hour >= 5 && hour < 11 ? 'cappuccino' : hour >= 17 || hour < 2 ? 'spritz' : 'espresso';
+  return model.items.some(i => i.cup === wanted) ? wanted : 'espresso';
+}
