@@ -9,8 +9,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  /* Bitlabs Sans (src/fonts/bitlabs-sans): Text for UI and body, Display for headings and big numbers. */
-  --font-sans: var(--font-bitlabs-text);
+  /* Bitlabs Sans Display everywhere (src/fonts/bitlabs-fonts): its tighter spacing is the console's look. */
+  --font-sans: var(--font-bitlabs-display);
   --font-display: var(--font-bitlabs-display);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-bitlabs-display);
@@ -161,3 +161,4 @@ button, [role=button] { cursor: pointer; }
   .menu-print-scan-en { font-size: 11pt; color: #55555c; }
   .menu-print-link { margin-top: 2mm; font-family: var(--font-mono); font-size: 8pt; color: #55555c; }
 }
+
