@@ -41,10 +41,11 @@ export const login = {
   showcase: {
     eyebrow: 'Digital menus for your venue’s TVs',
     headline: 'The right menu, on the right screen, at the right time.',
-    label: 'Sample menus on TVs',
-    kitchen: 'Lunch menu on a TV',
-    drinks: 'Drinks menu on a TV',
-    breakfast: 'Breakfast menu on a TV',
+    label: 'How MenuCast follows the day',
+    parts: { morning: 'Breakfast', lunch: 'Lunch', evening: 'Aperitivo' },
+    now: (part: string, from: string, to: string) => `Now showing ${part}, ${from}–${to}. Screens change on their own.`,
+    footnote: 'Screens change on their own, and guests open the same menu from the table QR, in Italian or English.',
+    screens: { bar: 'Bar', counter: 'Counter', window: 'Window' },
   },
   /** /account/password, reached from the reset email or from Settings. */
   password: {

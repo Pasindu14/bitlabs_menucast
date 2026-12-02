@@ -162,3 +162,16 @@ button, [role=button] { cursor: pointer; }
   .menu-print-link { margin-top: 2mm; font-family: var(--font-mono); font-size: 8pt; color: #55555c; }
 }
 
+
+/* Sign-in showcase: the menu name and list rise in, and the drawing builds itself when the time of day changes. */
+@media (prefers-reduced-motion: no-preference) {
+  .sc-rise { animation: sc-rise .7s cubic-bezier(.22, .8, .2, 1) both; }
+  .sc-build .layer, .sc-build .crust { transform-box: fill-box; transform-origin: 50% 100%; animation: sc-fill .8s calc(.1s + var(--i, 0) * .35s) cubic-bezier(.22, .8, .2, 1) both; }
+  .sc-build .sauce { animation: sc-wipe .5s .3s ease-out both; }
+  .sc-build .cheese { animation: sc-rise .5s .5s ease-out both; }
+  .sc-build .p, .sc-build .dust { animation: sc-drop .6s calc(.7s + var(--i, 0) * 45ms) cubic-bezier(.2, .9, .25, 1.2) both; }
+  @keyframes sc-rise { from { opacity: 0; transform: translateY(14px); } }
+  @keyframes sc-fill { from { transform: scaleY(0); } }
+  @keyframes sc-wipe { from { clip-path: inset(0 100% 0 0); } }
+  @keyframes sc-drop { from { opacity: 0; transform: translateY(-14px); } }
+}

@@ -1,17 +1,14 @@
 'use client';
 import { useState } from 'react';
-import Image from 'next/image';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FormField, isEmail } from '@/components/form-field';
 import { PasswordInput } from '@/components/password-input';
 import { Logo } from '@/components/logo';
-import { StatusBadge } from '@/components/status-badge';
+import { LoginShowcase } from '@/components/login-showcase';
 import { Cross, Eyebrow } from '@/components/boxes';
-import type { Tone } from '@/lib/status';
 import { createClient } from '@/utils/supabase/client';
 import { t } from '@/i18n';
 
@@ -22,62 +19,6 @@ type Errors = { email?: string; password?: string };
 const copy = t.login;
 // One shared id so a retry replaces the previous toast instead of stacking.
 const TOAST_ID = 'auth';
-
-/** Real demo menus from /public/demo, each on a TV with the state it would report. */
-const SHOWCASE: { src: string; alt: string; tone: Tone }[] = [
-  { src: '/demo/kitchen.svg', alt: copy.showcase.kitchen, tone: 'live' },
-  { src: '/demo/matcha.svg', alt: copy.showcase.drinks, tone: 'updating' },
-  { src: '/demo/morning.svg', alt: copy.showcase.breakfast, tone: 'live' },
-];
-
-function Tv({ item, sizes }: { item: typeof SHOWCASE[number]; sizes: string }) {
-  return <div className="relative aspect-video overflow-hidden rounded-[4px] bg-[#0B0B10] shadow-[0_12px_32px_-18px_rgba(16,16,18,0.45)] ring-1 ring-ink/80">
-    <Image src={item.src} alt={item.alt} fill sizes={sizes} className="object-cover" loading="eager"/>
-    <StatusBadge tone={item.tone} className="absolute left-2.5 top-2.5 shadow-sm">{t.status.screen[item.tone]}</StatusBadge>
-  </div>;
-}
-
-/** A hairline box whose four edges run on as guide lines to the window edges, with a "+" on each corner. */
-function Ruled({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn('relative border border-line bg-card', className)}>
-    <span aria-hidden className="pointer-events-none absolute -top-px left-[-100vw] right-[-100vw] h-px bg-line"/>
-    <span aria-hidden className="pointer-events-none absolute -bottom-px left-[-100vw] right-[-100vw] h-px bg-line"/>
-    <span aria-hidden className="pointer-events-none absolute -left-px bottom-[-100vh] top-[-100vh] w-px bg-line"/>
-    <span aria-hidden className="pointer-events-none absolute -right-px bottom-[-100vh] top-[-100vh] w-px bg-line"/>
-    <Cross className="-left-[6px] -top-[6px]"/><Cross className="-right-[6px] -top-[6px]"/>
-    <Cross className="-bottom-[6px] -left-[6px]"/><Cross className="-bottom-[6px] -right-[6px]"/>
-    {children}
-  </div>;
-}
-
-/** A faint dot grid that fades out towards the edges, like a drafting table. */
-const DOTS: React.CSSProperties = {
-  backgroundImage: 'radial-gradient(var(--color-line-strong) 1px, transparent 1px)',
-  backgroundSize: '20px 20px',
-  maskImage: 'radial-gradient(ellipse 75% 65% at 50% 50%, #000 30%, transparent 100%)',
-  WebkitMaskImage: 'radial-gradient(ellipse 75% 65% at 50% 50%, #000 30%, transparent 100%)',
-};
-
-function Showcase() {
-  return <aside aria-label={copy.showcase.label} className="relative hidden overflow-hidden bg-canvas lg:sticky lg:top-0 lg:flex lg:h-svh lg:items-center">
-    <div aria-hidden className="pointer-events-none absolute inset-0" style={DOTS}/>
-    <div className="relative mx-auto w-full max-w-[920px] px-12 py-12 xl:px-16">
-      <Ruled>
-        <div className="px-8 pb-8 pt-9 xl:px-10">
-          <Eyebrow>{copy.showcase.eyebrow}</Eyebrow>
-          <h2 className="mt-3 max-w-[640px] text-[34px] font-semibold leading-[1.08] tracking-[-0.035em] text-balance xl:text-[44px]">{copy.showcase.headline}</h2>
-        </div>
-        <div className="grid grid-cols-[1.45fr_1fr] gap-px border-t border-line bg-line [@media(max-height:620px)]:hidden">
-          <div className="flex items-center bg-card p-5 xl:p-6"><div className="w-full"><Tv item={SHOWCASE[0]} sizes="(min-width: 1280px) 480px, 40vw"/></div></div>
-          <div className="grid gap-px bg-line">
-            <div className="bg-card p-5 xl:p-6"><Tv item={SHOWCASE[1]} sizes="(min-width: 1280px) 320px, 26vw"/></div>
-            <div className="bg-card p-5 xl:p-6"><Tv item={SHOWCASE[2]} sizes="(min-width: 1280px) 320px, 26vw"/></div>
-          </div>
-        </div>
-      </Ruled>
-    </div>
-  </aside>;
-}
 
 export default function Login() {
   const [mode, setMode] = useState<Mode>('login'); const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
@@ -159,6 +100,6 @@ export default function Login() {
         </p>
       </div>
     </section>
-    <Showcase/>
+    <LoginShowcase/>
   </main>;
 }

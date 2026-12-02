@@ -40,10 +40,11 @@ export const login = {
   showcase: {
     eyebrow: 'Menu digitali per le TV del locale',
     headline: 'Il menu giusto, sullo schermo giusto, all’ora giusta.',
-    label: 'Esempi di menu sulle TV',
-    kitchen: 'Menu del pranzo su una TV',
-    drinks: 'Menu delle bevande su una TV',
-    breakfast: 'Menu della colazione su una TV',
+    label: 'Come MenuCast segue la giornata',
+    parts: { morning: 'Colazione', lunch: 'Pranzo', evening: 'Aperitivo' },
+    now: (part: string, from: string, to: string) => `Ora: ${part}, ${from}–${to}. Gli schermi cambiano da soli.`,
+    footnote: 'Gli schermi cambiano da soli, e gli ospiti aprono lo stesso menu dal QR sul tavolo, in italiano o in inglese.',
+    screens: { bar: 'Banco', counter: 'Cassa', window: 'Vetrina' },
   },
   /** /account/password, reached from the reset email or from Impostazioni. */
   password: {
