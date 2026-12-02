@@ -258,3 +258,4 @@ html.mm-vt-lang::view-transition-new(root) { animation: lang-in .32s .06s var(--
 .mm-missing { min-height: 100dvh; display: grid; place-items: center; padding: 32px; text-align: center; font-family: var(--mm-text), system-ui, sans-serif; background: #FFFDF8; color: #231F1B; }
 .mm-missing h1 { margin: 0; font-family: var(--mm-display), sans-serif; font-size: 40px; font-weight: 800; font-variation-settings: 'wdth' 80; letter-spacing: -.02em; }
 .mm-missing p { margin: 12px auto 0; max-width: 32ch; color: #574F47; }
+.mm .made a { color: inherit; text-decoration: none; border-bottom: 1px solid currentColor; padding-bottom: 1px; }

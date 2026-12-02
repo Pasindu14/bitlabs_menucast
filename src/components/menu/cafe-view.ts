@@ -1,14 +1,14 @@
 import { ALLERGENS, formatPrice, pick, type Lang, type PublicItem, type PublicMenu, type PublicSection } from '@/lib/menu';
 import { cup, layerColor, layersOf, LAYER_NAMES } from './cups';
-import { esc } from './view';
+import { creditHtml, esc } from './view';
 
 /*
  * The café look of the guest page: sections of drinks and food on milk-white cards, and every coffee drawn as a
  * see-through cup showing its layers. Strings only, so the server paints it and the phone re-renders it on a language change.
  */
 export const CAFE_UI = {
-  it: { lang: 'Lingua', close: 'Chiudi', inside: 'Cosa c’è nella tazza', menu: 'Menu', madeBy: 'Menu digitale MenuCast', ask: 'Allergeni e ingredienti: chiedi al banco.', contains: 'Allergeni', maybe: 'L’asterisco (*) dipende da quello che scegli.' },
-  en: { lang: 'Language', close: 'Close', inside: 'What’s in the cup', menu: 'Menu', madeBy: 'Digital menu by MenuCast', ask: 'Allergens and ingredients: please ask at the counter.', contains: 'Allergens', maybe: 'The asterisk (*) depends on what you choose.' },
+  it: { lang: 'Lingua', close: 'Chiudi', inside: 'Cosa c’è nella tazza', menu: 'Menu', madeBy: 'Menu digitale MenuCast by Bitlabs', ask: 'Allergeni e ingredienti: chiedi al banco.', contains: 'Allergeni', maybe: 'L’asterisco (*) dipende da quello che scegli.' },
+  en: { lang: 'Language', close: 'Close', inside: 'What’s in the cup', menu: 'Menu', madeBy: 'Digital menu by MenuCast Bitlabs', ask: 'Allergens and ingredients: please ask at the counter.', contains: 'Allergens', maybe: 'The asterisk (*) depends on what you choose.' },
 };
 export type CafeItem = PublicItem & { key: string; section: PublicSection };
 export type CafeModel = { menu: PublicMenu; items: CafeItem[]; byKey: Map<string, CafeItem>; anyAllergens: boolean };
@@ -43,7 +43,7 @@ export const cafeChips = (model: CafeModel, lang: Lang) => '<span class="ind" ar
 export const cafeMenu = (model: CafeModel, lang: Lang) => model.menu.sections.map(s => sectionHtml(s, model, lang)).join('');
 export function cafeFoot(model: CafeModel, lang: Lang) {
   const t = CAFE_UI[lang], ig = model.menu.instagram;
-  return `${model.anyAllergens ? '' : `<p>${esc(t.ask)}</p>`}${ig ? `<p><a href="https://www.instagram.com/${encodeURIComponent(ig)}/" target="_blank" rel="noopener">@${esc(ig)}</a></p>` : ''}<p class="made">${esc(t.madeBy)}</p>`;
+  return `${model.anyAllergens ? '' : `<p>${esc(t.ask)}</p>`}${ig ? `<p><a href="https://www.instagram.com/${encodeURIComponent(ig)}/" target="_blank" rel="noopener">@${esc(ig)}</a></p>` : ''}${creditHtml(t.madeBy)}`;
 }
 
 /** Everything below the hero, first painted on the server. */

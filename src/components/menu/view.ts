@@ -15,7 +15,7 @@ export const UI = {
     hidden: (n: number) => n === 1 ? '1 piatto nascosto' : `${n} piatti nascosti`, reset: 'Azzera',
     ingredients: 'Ingredienti', contains: 'Allergeni', noAllergens: 'Nessun allergene dichiarato.', maybe: 'L’asterisco (*) dipende da quello che scegli.',
     base: 'Base pomodoro e mozzarella', table: 'Tabella allergeni', reg: 'Reg. UE 1169/2011 · per ogni dubbio chiedi al personale.',
-    insta: 'Scatta il tuo trancio e taggaci nelle Stories!', madeBy: 'Menu digitale MenuCast', menu: 'Menu',
+    insta: 'Scatta il tuo trancio e taggaci nelle Stories!', madeBy: 'Menu digitale MenuCast by Bitlabs', menu: 'Menu',
     tags: { must: 'Must try', popular: 'Popolare', spicy: 'Piccante', veg: 'Veg', creative: 'Creativa' } as Record<TagKey, string>,
   },
   en: {
@@ -26,13 +26,16 @@ export const UI = {
     hidden: (n: number) => n === 1 ? '1 dish hidden' : `${n} dishes hidden`, reset: 'Reset',
     ingredients: 'Ingredients', contains: 'Allergens', noAllergens: 'No allergens declared.', maybe: 'The asterisk (*) depends on what you choose.',
     base: 'Tomato and mozzarella base', table: 'Allergen table', reg: 'EU Reg. 1169/2011 · ask our staff if in doubt.',
-    insta: 'Snap your slice and tag us in your Stories!', madeBy: 'Digital menu by MenuCast', menu: 'Menu',
+    insta: 'Snap your slice and tag us in your Stories!', madeBy: 'Digital menu by MenuCast Bitlabs', menu: 'Menu',
     tags: { must: 'Must try', popular: 'Popular', spicy: 'Spicy', veg: 'Veg', creative: 'Make it yours' } as Record<TagKey, string>,
   },
 };
 const TAG_STYLE: Record<TagKey, { tone: string; icon: string }> = {
   must: { tone: 'red', icon: '★' }, popular: { tone: 'red', icon: '★' }, spicy: { tone: 'chili', icon: '🌶' }, veg: { tone: 'basil', icon: '🌱' }, creative: { tone: 'gold', icon: '✦' },
 };
+/** Every guest menu credits Bitlabs and links to its site. */
+export const BITLABS_URL = 'https://bitlabs.it.com';
+export const creditHtml = (text: string) => `<p class="made"><a href="${BITLABS_URL}" target="_blank" rel="noopener">${esc(text)}</a></p>`;
 function join(list: string[], and: string) { return list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} ${and} ${list[list.length - 1]}`; }
 
 export const esc = (s: string) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -122,7 +125,7 @@ export function footHtml(model: Model, s: ViewState) {
   return `${ig ? `<a class="insta" href="https://www.instagram.com/${encodeURIComponent(ig)}/" target="_blank" rel="noopener"><p>${esc(t.insta)}</p><strong>@${esc(ig)}</strong></a>` : ''}
     <section class="legal" aria-labelledby="h-legal"><h2 id="h-legal">${esc(t.table)}</h2>
       <ol>${ALLERGENS[s.lang].map((a, i) => `<li><b>${i + 1}</b>${esc(a)}</li>`).join('')}</ol><p>${esc(t.reg)}</p></section>
-    <p class="made">${esc(t.madeBy)}</p>`;
+    ${creditHtml(t.madeBy)}`;
 }
 
 /** Everything below the hero, first painted on the server. */
