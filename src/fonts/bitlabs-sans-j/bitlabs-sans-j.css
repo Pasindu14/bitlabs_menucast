@@ -1,0 +1,10 @@
+/* Bitlabs Sans J for any site that isn't Next.js. Import once; paths are relative to this file. */
+
+@font-face { font-family: "Bitlabs Sans J"; src: url("./fonts/BitlabsSansJ-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Bitlabs Sans J"; src: url("./fonts/BitlabsSansJ-Medium.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Bitlabs Sans J"; src: url("./fonts/BitlabsSansJ-Semibold.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Bitlabs Sans J"; src: url("./fonts/BitlabsSansJ-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+
+:root {
+  --font-bitlabs-j: "Bitlabs Sans J", system-ui, "Segoe UI", Arial, sans-serif;
+}
