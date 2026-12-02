@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { activity, AppError, BUCKET, context, createRestaurant, dataRoot, deleteRestaurant, demoFile, detectMime, getStatuses, hash, listRestaurants, MAX_UPLOAD, mutate, notifyScreens, pairCheck, pairClaim, readState, removeStatuses, withRestaurantCookie } from '@/lib/server-store';
 import { applyAction, actionSchema, layoutSchema } from '@/lib/actions';
+import { publishMenu } from '@/lib/menu-publish';
 import { ORIENTATIONS } from '@/lib/types';
 import { binary, failure, json, sameOrigin } from '@/lib/http';
 import { FITS, type Media } from '@/lib/types';
@@ -56,6 +57,10 @@ export async function POST(request: Request, route: { params: Promise<{ path: st
       try { await pairClaim(ctx, input.code, result.token); }
       catch (error) { await mutate(ctx, state => applyAction(state, { type: 'deleteScreen', id: result.screenId })).catch(() => {}); throw error; }
       return json({ screenId: result.screenId }, 201);
+    }
+    if (parts[0] === 'menu' && parts[1] === 'publish') {
+      const { menu } = z.object({ menu: z.unknown() }).parse(await request.json());
+      return json(await publishMenu(ctx, menu));
     }
     if (parts[0] === 'action') {
       const action = actionSchema.parse(await request.json());

@@ -1,0 +1,43 @@
+/** The console frame: sidebar, top bar, search, account. */
+export const shell = {
+  product: 'MenuCast',
+  footer: (live: number, screens: number, check: number) => [screens ? (live === screens ? `All ${screens} ${screens === 1 ? 'screen' : 'screens'} live` : `${live} of ${screens} screens live`) : 'No screens connected yet', check ? `${check} ${check === 1 ? 'thing' : 'things'} to check` : 'nothing to check'].join(' · ') + '.',
+  brandSub: 'Bitlabs console',
+  groups: { venue: 'This venue', account: 'Account' },
+  venuePrefix: 'Venue',
+  nav: {
+    overview: 'Overview',
+    venueLabel: 'Venue',
+    screens: 'Screens',
+    playlists: 'Playlists',
+    media: 'Media',
+    hours: 'Hours',
+    menu: 'Menu',
+    settings: 'Settings',
+    help: 'Help',
+    venues: 'All venues',
+  },
+  venue: {
+    switch: 'Switch venue',
+    yours: 'Your venues',
+    manage: 'Manage venues',
+    add: 'New venue',
+    summary: (screens: number) => `${screens} ${screens === 1 ? 'screen' : 'screens'}`,
+  },
+  account: {
+    role: 'Bitlabs · admin',
+    local: 'Local test copy',
+    signOut: 'Sign out',
+    signIn: 'Sign in',
+    signOutFailed: 'Couldn’t sign out. Try again.',
+    menu: 'Account',
+  },
+  search: {
+    placeholder: 'Search screens, playlists, files',
+    empty: 'No results.',
+    groups: { screens: 'Screens', playlists: 'Playlists', media: 'Media' },
+    label: 'Search',
+  },
+  menu: 'Open the menu',
+  unsavedHours: 'Unsaved hours',
+};

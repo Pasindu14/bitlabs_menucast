@@ -1,0 +1,105 @@
+import type { RestaurantSummary } from '@/lib/types';
+
+/** English copy for dialogs, toasts and confirmations. Confirm with facts: what changes, which screens, what happens. */
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+export const dialogs = {
+  /** Toasts and confirmations raised by the console frame (dashboard.tsx). */
+  dashboard: {
+    discardHours: { title: 'Discard unsaved hours?', description: 'Your changes to this venue’s hours haven’t been saved.', label: 'Discard and continue' },
+    switched: 'Venue switched',
+    inUse: (name: string) => `${name} is still in use`,
+    removeTitle: (name: string) => `Remove ${name}?`,
+    removeMedia: 'The file is deleted from your media.',
+    removePlaylist: 'The playlist is deleted. Your media stays where it is.',
+    removed: 'Removed',
+    published: 'Published',
+    publishedNoScreens: 'Pick this playlist on a screen to show it.',
+    draftSaved: 'Draft saved. Publish when you’re ready.',
+    paired: 'TV connected. It updates within a few seconds.',
+    screenCreated: 'Screen created. Open its link on the TV.',
+    screenUpdated: 'Screen updated',
+    pushed: 'Sent to the screen.',
+    reconnect: (name: string) => ({ title: `New link for ${name}?`, description: 'The current link stops working right away. The TV gets no updates until you open the new link, or disconnect it and connect it again.', label: 'Create a new link' }),
+    reconnected: 'New link created',
+    removeScreen: (name: string) => ({ title: `Remove ${name}?`, description: 'The TV is disconnected. If it’s offline, it may keep showing the saved menu until you reset it.', label: 'Remove the screen' }),
+    screenRemoved: 'Screen removed',
+    fallbackVenue: 'My venue',
+    setupTitle: 'Finish setting up Supabase',
+    signInTitle: 'Sign in to continue',
+    unavailableTitle: 'The venue won’t load',
+    hoursSaved: (screens: number) => screens ? `Hours saved and sent to ${screens === 1 ? 'one screen' : `${screens} screens`}.` : 'Hours saved.',
+    settingsSaved: 'Changes saved',
+    venueAdded: (name: string) => `${name} added`,
+    venueRemoved: 'Venue removed',
+    removeVenue: {
+      title: (name: string) => `Remove ${name}?`,
+      text: (r: RestaurantSummary) => `This deletes ${count(r.media, 'file', 'files')}, ${count(r.playlists, 'playlist', 'playlists')} and ${count(r.screens, 'screen', 'screens')} for good. Connected TVs keep showing the saved menu, but get no more updates.`,
+      label: 'Remove the venue',
+    },
+  },
+  confirm: {
+    cancel: 'Cancel',
+    understood: 'Got it',
+  },
+  discard: {
+    title: 'Discard changes?',
+    description: 'What you changed here isn’t saved yet. If you leave, you lose it.',
+    keep: 'Keep editing',
+    discard: 'Discard changes',
+  },
+  preview: {
+    image: 'Photo',
+    video: 'Video',
+    note: 'The TV plays the saved copy, so it keeps going without internet.',
+  },
+  connection: {
+    title: 'The TV link is ready',
+    description: 'Open it in the TV’s browser. The first download needs internet, then the menu stays saved on the TV.',
+    label: 'Screen link',
+    stepsLabel: 'On the TV',
+    steps: [
+      'Open the browser on the TV.',
+      'Type or paste the link above.',
+      'Put the player in full screen with the remote.',
+    ],
+    copy: 'Copy the link',
+    copied: 'Link copied',
+    copyFailed: 'Copy the link from the box above.',
+    open: 'Open the player here',
+    private: 'Keep the link private: anyone who opens it sees this screen’s content.',
+    local: 'You’re in the test copy: the link only works on this computer. Sign in to the cloud for a real TV.',
+    https: 'The site must use https. The TV needs it to save the menu and show it without internet.',
+  },
+  help: {
+    title: 'How MenuCast works',
+    description: 'From your computer to your venue’s TVs, in three steps.',
+    stepsLabel: 'Three steps',
+    factsLabel: 'Good to know',
+    steps: [
+      { title: 'Upload your menu', text: 'In Media, add photos (JPG, PNG, WebP) or videos (MP4, WebM).' },
+      { title: 'Create a playlist and publish it', text: 'Choose the order and how long each photo stays; videos play to the end. Publishing sends it to your screens.' },
+      { title: 'Connect a TV', text: 'Turn on the TV and open the MenuCast player. A code appears. In Screens, press “Connect a TV” and type it. The code works for 15 minutes.' },
+    ],
+    facts: [
+      { title: 'If the internet drops', text: 'The TV keeps showing the last saved menu. When the connection comes back, it downloads the changes by itself.' },
+      { title: 'Night restart', text: 'Every night, usually at 04:00, the TV restarts in a few seconds to stay fast. Change the time in Hours.' },
+      { title: 'Opening hours', text: 'Outside opening hours the screen goes dark, but the TV stays on and starts again by itself when you open.' },
+    ],
+    note: 'Some TVs need a click on the remote for full screen or sound. Try unplugging the internet once: the menu should stay.',
+    close: 'Got it',
+  },
+  states: {
+    noMatch: (what: string, query: string) => query ? `No results for “${query}” in ${what}.` : `Nothing in ${what} with this filter.`,
+    clearSearch: 'Clear search',
+    showAll: 'Show all',
+    loading: 'Loading…',
+  },
+  error: {
+    eyebrow: 'Console · Page error',
+    title: 'This page got stuck',
+    text: 'Your TVs keep showing the menu. Try again; if it happens again, reload the page.',
+    retry: 'Try again',
+    reload: 'Reload the page',
+  },
+};

@@ -1,3 +1,4 @@
+import type { MenuDraft } from './menu';
 export type Media = { id: string; name: string; type: 'image' | 'video'; mime: string; size: number; sha256: string; storagePath: string; createdAt: string; demo?: boolean };
 /** `side` sends a video to the vertical column of the wide + vertical layout; other layouts ignore it. */
 export type PlaylistItem = { mediaId: string; duration: number; zone?: 'side' };
@@ -44,7 +45,8 @@ export const orientationOptions: { value: Orientation; label: string }[] = [
 export type Manifest = { version: string; screenId: string; screenName: string; playlistName: string; layout?: Layout; immediate?: boolean; items: (Media & { duration: number; zone?: 'side' })[]; schedule: Schedule; fit: Fit; muted: boolean; orientation?: Orientation };
 export type Screen = { id: string; name: string; location: string; playlistId: string; tokenHash: string; createdAt: string; manifest?: Manifest; layout?: Layout; fit: Fit; muted: boolean; orientation?: Orientation };
 export type ScreenStatus = { id: string; lastSeen: string; version: string; state: string; cached: number; total: number; persistent: boolean; error?: string };
-export type AppState = { media: Media[]; playlists: Playlist[]; screens: Screen[]; schedule: Schedule; settings: { name: string }; activity: { id: string; text: string; at: string }[] };
+/** `menu` is the guest menu draft (see lib/menu.ts); absent until the owner starts one. */
+export type AppState = { media: Media[]; playlists: Playlist[]; screens: Screen[]; schedule: Schedule; settings: { name: string }; activity: { id: string; text: string; at: string }[]; menu?: MenuDraft };
 export type RestaurantSummary = { id: string; name: string; screens: number; media: number; playlists: number; online: number; createdAt: string };
 export type Workspace = { state: AppState; statuses: ScreenStatus[]; mode: 'local' | 'cloud'; email?: string; restaurants: RestaurantSummary[]; restaurantId: string };
 export const defaultSchedule: Schedule = { enabled: false, timezone: 'Europe/Rome', days: Array.from({ length: 7 }, () => ({ enabled: true, open: '08:00', close: '22:00' })), exceptions: [], restart: { enabled: true, time: '04:00' } };

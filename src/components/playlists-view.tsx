@@ -1,42 +1,121 @@
 'use client';
-import { Check, Clock3, ListVideo, Loader2, Monitor, Radio, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ListVideo, Loader2, MoreHorizontal, Pencil, Plus, Radio, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
-import { playlistState, plural, type PlaylistState } from '@/lib/status';
-import type { AppState, Playlist } from '@/lib/types';
-import { cn } from 'cn';
-import { MediaThumb } from './media-thumb';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { t } from '@/i18n';
+import { playlistState, playlistTone, timeAgo, type PlaylistState } from '@/lib/status';
+import { defaultLayout, type AppState, type Media, type Playlist, type ScreenStatus } from '@/lib/types';
+import { Band, Cell, Toolbar } from './boxes';
+import { PageHeader } from './page';
+import { playlistLoop, useVideoLengths } from './playlist-rules';
+import { StatusBadge } from './status-badge';
+import { firstPicture, TvPreview } from './tv-preview';
 
-const STATES: Record<PlaylistState, { label: (version: number) => string; className: string }> = {
-  live: { label: version => `Published v${version}`, className: 'bg-emerald-50 text-emerald-800' },
-  changes: { label: () => 'Unpublished changes', className: 'bg-amber-50 text-amber-800' },
-  draft: { label: () => 'Draft', className: '' },
-};
+const words = t.playlists.page;
+type Filter = 'all' | PlaylistState;
+const FILTERS: Filter[] = ['all', 'live', 'changes', 'draft'];
 
-type Props = { state: AppState; playlists: Playlist[]; publishing: (id: string) => boolean; edit: (playlist: Playlist) => void; publish: (playlist: Playlist) => void; remove: (playlist: Playlist) => void };
-
-export function PlaylistsView({ state, playlists, publishing, edit, publish, remove }: Props) {
-  return <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">{playlists.map(playlist => {
-    const first = state.media.find(m => m.id === playlist.items[0]?.mediaId);
-    const kinds = playlist.items.map(item => ({ type: state.media.find(m => m.id === item.mediaId)?.type, duration: item.duration }));
-    const seconds = kinds.filter(i => i.type === 'image').reduce((sum, i) => sum + i.duration, 0);
-    const videos = kinds.filter(i => i.type === 'video').length;
-    const status = playlistState(playlist); const busy = publishing(playlist.id); const live = status === 'live';
-    const screens = state.screens.filter(s => s.playlistId === playlist.id).length;
-    return <Card key={playlist.id} className="group gap-0 overflow-hidden py-0 shadow-none transition-[translate,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md">
-      <div className="relative aspect-video overflow-hidden bg-[#f1eeea]">{first ? <MediaThumb item={first}/> : <div className="flex h-full items-center justify-center"><ListVideo className="size-12 text-[#b5aca3]"/></div>}<Badge className="absolute bottom-3 left-3 bg-white text-stone-700">{plural(playlist.items.length, 'item')}</Badge></div>
-      <CardContent className="space-y-4 p-5">
-        <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="break-words text-sm font-semibold">{playlist.name}</h3><p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{playlist.description || 'Your content, on repeat.'}</p></div><Badge variant="secondary" className={cn('shrink-0 text-xs transition-colors', STATES[status].className)}>{STATES[status].label(playlist.version)}</Badge></div>
-        <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground"><span className="flex items-center gap-1"><Monitor className="size-3"/>{plural(screens, 'screen')}</span><span className="flex items-center gap-1"><Clock3 className="size-3"/>{[seconds ? `${seconds}s of images` : '', videos ? plural(videos, 'video') : ''].filter(Boolean).join(' + ') || 'Empty'}</span></div>
-        <Separator/>
-        <div className="flex gap-2">
-          <Button variant="outline" className="flex-1 text-xs" onClick={() => edit(playlist)}>Edit playlist</Button>
-          <Button variant={live ? 'outline' : 'default'} className="min-w-28 text-xs" disabled={busy || !playlist.items.length} onClick={() => publish(playlist)}>{busy ? <Loader2 className="animate-spin"/> : live ? <Check className="animate-in zoom-in-50 duration-300"/> : <Radio/>}{busy ? 'Publishing…' : live ? 'Send again' : 'Publish'}</Button>
-          <Button variant="ghost" size="icon" aria-label={`Delete ${playlist.name}`} onClick={() => remove(playlist)}><Trash2 className="size-3.5"/></Button>
+function Row({ playlist, state, now, lengths, busy, edit, publish, remove }: {
+  playlist: Playlist; state: AppState; now: number; lengths: ReadonlyMap<string, number>; busy: boolean;
+  edit: () => void; publish: () => void; remove: () => void;
+}) {
+  const status = playlistState(playlist);
+  const media = playlist.items.map(item => state.media.find(m => m.id === item.mediaId)).filter((m): m is Media => !!m);
+  const videos = media.filter(m => m.type === 'video').length;
+  const loop = playlistLoop(playlist, state.media, lengths);
+  const screens = state.screens.filter(s => s.playlistId === playlist.id).map(s => s.name);
+  const where = !screens.length ? words.unused : playlist.publishedAt ? words.onAir(screens) : words.chosen(screens);
+  const when = status === 'live' ? words.published(timeAgo(playlist.publishedAt!, now)) : status === 'changes' ? words.edited(timeAgo(playlist.updatedAt, now)) : words.saved(timeAgo(playlist.updatedAt, now));
+  const facts = playlist.items.length
+    ? [t.playlists.items(playlist.items.length), videos ? words.videos(videos) : '', loop ? words.loop(loop) : '', t.playlists.layouts[(playlist.layout || defaultLayout).type].name].filter(Boolean).join(' · ')
+    : words.emptyPlaylist;
+  const canPublish = status !== 'live' && !!playlist.items.length;
+  return <li className="flex flex-col gap-3 bg-card px-5 py-4 sm:flex-row sm:items-center sm:gap-5 md:px-8">
+    <div className="flex min-w-0 flex-1 items-center gap-4 sm:gap-5">
+      <TvPreview media={firstPicture(media)} className="w-[96px] shrink-0 rounded-[4px] sm:w-[120px]"/>
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+          <h3 className="min-w-0 truncate text-[15px] font-semibold leading-5 tracking-[-0.01em]">{playlist.name}</h3>
+          <StatusBadge tone={playlistTone[status]}>{t.status.playlist[status]}</StatusBadge>
+          {!!playlist.publishedAt && <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-ink">{words.version(playlist.version)}</span>}
         </div>
-      </CardContent>
-    </Card>;
-  })}</div>;
+        <p className="mt-1 truncate text-[13px] text-ink-2 tnum">{facts}</p>
+        <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{where} · {when}</p>
+      </div>
+    </div>
+    <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
+      {canPublish && <Button variant="outline" disabled={busy} onClick={publish}>{busy ? <Loader2 className="animate-spin"/> : <Radio strokeWidth={1.75}/>}{busy ? words.publishing : words.publish}</Button>}
+      <Button variant="outline" onClick={edit}><Pencil strokeWidth={1.75}/>{words.edit}</Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={words.more(playlist.name)}/>}><MoreHorizontal strokeWidth={1.75}/></DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-48">
+          {status === 'live' && playlist.items.length > 0 && <><DropdownMenuItem disabled={busy} onClick={publish}><Radio strokeWidth={1.75}/>{words.republish}</DropdownMenuItem><DropdownMenuSeparator/></>}
+          <DropdownMenuItem variant="destructive" onClick={remove}><Trash2 strokeWidth={1.75}/>{words.remove}</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  </li>;
+}
+
+/** The quiet centred message that fills a band when there is nothing to list. */
+function Empty({ children }: { children: React.ReactNode }) {
+  return <Cell className="min-h-64 flex-1 items-center justify-center gap-3 px-6 py-12 text-center">{children}</Cell>;
+}
+
+export function PlaylistsPage({ state, now, playlists, publishing, edit, publish, remove }: {
+  state: AppState; statuses: ScreenStatus[]; now: number; playlists: Playlist[];
+  publishing: (id: string) => boolean; edit: (p: Playlist | 'new') => void; publish: (p: Playlist) => void; remove: (p: Playlist) => void;
+}) {
+  const [query, setQuery] = useState(''); const [filter, setFilter] = useState<Filter>('all');
+  const videos = useMemo(() => {
+    const ids = new Set(playlists.flatMap(p => p.items.map(i => i.mediaId)));
+    return state.media.filter(m => m.type === 'video' && ids.has(m.id));
+  }, [playlists, state.media]);
+  const lengths = useVideoLengths(videos);
+  const counts = Object.fromEntries(FILTERS.map(f => [f, f === 'all' ? playlists.length : playlists.filter(p => playlistState(p) === f).length])) as Record<Filter, number>;
+  const q = query.trim().toLowerCase();
+  const shown = playlists.filter(p => (filter === 'all' || playlistState(p) === filter) && (!q || p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q)));
+  const crumb = words.crumb(state.settings.name);
+  const create = <Button onClick={() => edit('new')}><Plus strokeWidth={1.75}/>{words.create}</Button>;
+
+  if (!playlists.length) return <>
+    <PageHeader eyebrow={crumb} title={words.title}/>
+    <Band flush grow className="flex flex-col"><Empty>
+      <span className="flex size-10 items-center justify-center rounded-md bg-soft text-muted-ink ring-1 ring-line ring-inset"><ListVideo className="size-5" strokeWidth={1.75}/></span>
+      <h2 className="text-[15px] font-semibold">{words.empty.title}</h2>
+      <p className="max-w-md text-sm text-muted-foreground">{words.empty.text}</p>
+      <div className="mt-2">{create}</div>
+    </Empty></Band>
+  </>;
+
+  return <>
+    <PageHeader eyebrow={crumb} title={words.title} text={words.facts(playlists.length, counts.live, counts.changes)} actions={create}/>
+    <Band className="py-3">
+      <Toolbar>
+        <Tabs value={filter} onValueChange={value => setFilter(value as Filter)} className="max-w-full">
+          <TabsList aria-label={words.filterLabel}>{FILTERS.map(f => <TabsTrigger key={f} value={f}>
+            {words.filters[f]}<span className="font-mono text-[11px] opacity-70 tnum">{counts[f]}</span>
+          </TabsTrigger>)}</TabsList>
+        </Tabs>
+        <span aria-live="polite" className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-ink tnum">{words.count(shown.length, playlists.length)}</span>
+        <div className="relative w-full sm:ml-auto sm:w-64">
+          <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.75}/>
+          <Input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={words.search} aria-label={words.search} className="pl-8"/>
+        </div>
+      </Toolbar>
+    </Band>
+    <Band flush className="flex flex-col">
+      {shown.length ? <ul className="grid grid-cols-1 gap-px border-b border-line bg-line">
+        {shown.map(playlist => <Row key={playlist.id} playlist={playlist} state={state} now={now} lengths={lengths} busy={publishing(playlist.id)}
+          edit={() => edit(playlist)} publish={() => publish(playlist)} remove={() => remove(playlist)}/>)}
+      </ul>
+        : <Empty>
+          <p className="text-sm text-muted-foreground">{t.common.noMatch(words.where, query.trim())}</p>
+          <Button variant="outline" onClick={() => { setQuery(''); setFilter('all'); }}>{t.common.showAll}</Button>
+        </Empty>}
+    </Band>
+  </>;
 }

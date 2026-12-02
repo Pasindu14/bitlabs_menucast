@@ -1,22 +1,27 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111111"><meta name="referrer" content="no-referrer"><title>Bitlabs MenuCast · Player</title><link rel="icon" type="image/png" href="/player/icon.png"><link rel="apple-touch-icon" href="/player/icon.png"><link rel="manifest" href="/player/manifest.webmanifest"><link rel="stylesheet" href="/player/player.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0B0B10"><meta name="referrer" content="no-referrer"><title>Bitlabs MenuCast · Player</title><link rel="icon" type="image/png" href="/player/icon.png"><link rel="apple-touch-icon" href="/player/icon.png"><link rel="manifest" href="/player/manifest.webmanifest"><link rel="stylesheet" href="/player/player.css"></head>
 <body>
   <main id="stage" aria-label="Menu board"><div id="main"><img id="image" class="still" alt="Restaurant menu" hidden><img id="imageNext" class="still" alt="Restaurant menu" hidden><video id="video" playsinline muted preload="auto" hidden></video></div><div id="strip" hidden><div id="track"></div><video id="side" muted playsinline preload="auto" hidden></video></div></main>
-  <section id="setup" class="panel">
-    <div class="brand"><img class="mark" src="/player/logo.png" alt=""><span>Bitlabs<span class="dot">.</span><span class="brand-sub">MenuCast</span></span></div>
-    <p class="eyebrow">YOUR MENU. EVERY SCREEN.</p><h1>Give this screen<br>something delicious.</h1>
-    <div id="pairing" hidden><p class="eyebrow">PAIRING CODE</p><div id="pairCode" aria-live="polite">······</div></div>
-    <p id="message">Open a screen connection link from your admin dashboard, or paste its screen key below.</p>
-    <div id="download" role="progressbar" aria-label="Download progress" hidden><div id="downloadBar"></div></div>
-    <details id="manual"><summary>Use a screen key instead</summary><form id="connect"><label for="token">Screen key</label><input id="token" autocomplete="off" placeholder="Paste your screen key" required><button type="submit">Connect screen →</button></form></details>
-    <p class="note">First download needs internet. Keep this browser open for scheduled playback.</p>
+  <!-- System screens (pairing, saving, problems): read from 4 m away, inside the TV safe area. -->
+  <section id="setup" class="system">
+    <div class="system-body">
+      <p id="eyebrow" class="eyebrow">Connect this TV</p>
+      <div id="pairing" hidden><div id="pairCode" aria-live="polite">······</div></div>
+      <h1 id="headline">One moment, the player is getting ready.</h1>
+      <div id="download" role="progressbar" aria-label="Saving the menu" hidden><div class="download-row"><span id="downloadLabel"></span><span id="downloadPercent"></span></div><div class="download-track"><div id="downloadBar"></div></div></div>
+      <p id="message">Open the screen link from the MenuCast console, or paste the screen key below.</p>
+      <details id="manual"><summary>Use a screen key instead</summary><form id="connect"><label for="token">Screen key</label><input id="token" autocomplete="off" placeholder="Paste the screen key" required><button type="submit">Connect screen</button></form></details>
+    </div>
+    <footer class="system-foot"><span class="brand"><svg class="mark" viewBox="0 0 28 28" aria-hidden="true"><defs><linearGradient id="mc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#d9d9df"/></linearGradient></defs><rect width="28" height="28" rx="7" fill="url(#mc)"/><path d="M11 8.6v10.8c0 .7.8 1.1 1.4.7l8.1-5.4c.5-.3.5-1.1 0-1.4l-8.1-5.4c-.6-.4-1.4 0-1.4.7Z" fill="#0B0B10"/></svg>MenuCast</span><span id="device"></span></footer>
   </section>
-  <button id="startPlayback" hidden>▶ Start playback</button>
-  <aside id="controls" aria-label="Player controls"><span id="connection">Starting…</span><button id="fullscreen">Enter fullscreen</button><button id="details">Details</button><button id="disconnect">Disconnect</button></aside>
-  <section id="diagnostics" class="panel small" hidden><h2>Screen status</h2><pre id="diagnosticText"></pre><button id="closeDetails">Back to playback</button></section>
+  <button id="startPlayback" hidden>Start playback</button>
+  <aside id="controls" aria-label="Player controls"><span id="connection">Starting…</span><button id="fullscreen">Fullscreen</button><button id="details">Details</button><button id="disconnect">Disconnect</button></aside>
+  <section id="diagnostics" class="panel" hidden><h2>Screen status</h2><pre id="diagnosticText"></pre><button id="closeDetails">Back to the menu</button></section>
   <script>
     (function () {
       var problem = '';
+      var device = document.getElementById('device');
+      if (device && window.screen) device.textContent = screen.width + '×' + screen.height;
       window.addEventListener('error', function (event) {
         problem = problem || event.message || (event.target && event.target.src ? 'Could not load ' + event.target.src : '');
       }, true);
@@ -29,6 +34,8 @@
           : 'The player did not run. This TV browser may be too old.';
         document.getElementById('message').textContent = reason
           + (problem ? ' Error: ' + problem + '.' : '') + ' Browser: ' + navigator.userAgent;
+        var headline = document.getElementById('headline');
+        if (headline) headline.textContent = 'The player did not start.';
         document.getElementById('setup').hidden = false;
       }, 30000);
     }());

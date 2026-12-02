@@ -64,6 +64,20 @@ async function digest(buffer) {
 function message(text) {
   $("message").textContent = text;
 }
+function show(headline, text, eyebrow) {
+  $("headline").textContent = headline;
+  if (text !== void 0) message(text);
+  if (eyebrow !== void 0) $("eyebrow").textContent = eyebrow;
+}
+const STATE_WORDS = { "Outside business hours": "Outside opening hours", "Cache incomplete": "Saved menu incomplete" };
+const stateWords = (value) => STATE_WORDS[value] || value;
+function problemText(error) {
+  if (/disconnected in the dashboard/i.test(error)) return "This TV was disconnected in the console. Open Details and choose Disconnect to connect it again.";
+  if (/No media has been published/i.test(error)) return "Nothing is published for this TV yet. Publish a playlist from the console.";
+  if (/Not enough local storage/i.test(error)) return "This TV does not have enough space for the menu. The current menu stays as it is.";
+  if (/Failed to fetch|NetworkError|timed out|aborted/i.test(error)) return "This TV cannot reach the internet. Check the Wi-Fi: the menu downloads by itself as soon as it is back.";
+  return `Something went wrong: ${error}`;
+}
 function wake() {
   document.body.classList.remove("quiet");
   clearTimeout(quietTimer);
@@ -111,7 +125,7 @@ $("connect").onsubmit = (event) => {
   event.preventDefault();
   const value = $("token").value.trim();
   if (!/^[a-f0-9]{64}$/.test(value)) {
-    message("Enter the 64-character screen key from your dashboard.");
+    message("Enter the 64-character screen key from the console.");
     return;
   }
   offerKey(value);
@@ -128,7 +142,7 @@ $("connect").onsubmit = (event) => {
   });
 }));
 document.addEventListener("fullscreenchange", () => {
-  $("fullscreen").textContent = document.fullscreenElement ? "Fullscreen active" : "Enter fullscreen";
+  $("fullscreen").textContent = document.fullscreenElement ? "Fullscreen active" : "Fullscreen";
 });
 $("startPlayback").onclick = () => {
   var _a;
@@ -247,7 +261,7 @@ async function startSide(wanted) {
   strip.className = "side";
   strip.hidden = false;
   let at = 0, failed = 0;
-  const show = async () => {
+  const show2 = async () => {
     if (mine !== stripToken) return;
     const item = clips[at++ % clips.length];
     if (at > 1) side.classList.add("incoming");
@@ -280,12 +294,12 @@ async function startSide(wanted) {
       return;
     }
     if (++failed >= clips.length) blockSide();
-    else sideTimer = setTimeout(show, 1e3);
+    else sideTimer = setTimeout(show2, 1e3);
   };
   side.onended = () => {
-    void show();
+    void show2();
   };
-  await show();
+  await show2();
 }
 function checkSide() {
   if (side.hidden || stopped || probing) return;
@@ -344,7 +358,7 @@ async function startStrip(layout, wanted) {
     const slide = tile(images[0]);
     track.replaceChildren(slide);
     let at = 0;
-    const show = () => {
+    const show2 = () => {
       if (mine !== stripToken) return;
       const item = images[at++ % images.length];
       track.style.opacity = 0;
@@ -352,10 +366,10 @@ async function startStrip(layout, wanted) {
         if (mine !== stripToken) return;
         slide.src = mediaKey(item);
         track.style.opacity = 1;
-        stripTimer = setTimeout(show, item.duration * 1e3);
+        stripTimer = setTimeout(show2, item.duration * 1e3);
       }, 350);
     };
-    show();
+    show2();
     return;
   }
   const group = () => images.map(tile);
@@ -502,7 +516,7 @@ async function advance() {
     if (nothing) misses = 0;
     if (nothing && !cachedCount) {
       $("setup").hidden = false;
-      message("The downloaded content is missing. Connect to the internet to restore it.");
+      show("The saved menu is incomplete.", "The downloaded content is missing. Connect this TV to the internet and it downloads again by itself.", "");
     }
     timer = setTimeout(next, nothing ? 5e3 : 0);
     return;
@@ -813,7 +827,7 @@ async function sync(urgent) {
     if (estimate.quota && needed > estimate.quota - (estimate.usage || 0)) throw new Error("Not enough local storage. Current playlist is preserved.");
     cachedCount = manifest.items.length - missing.length;
     for (const item of missing) {
-      message(`Downloading ${cachedCount + 1} of ${manifest.items.length}: ${item.name}`);
+      saving(manifest);
       showDownload(cachedCount / manifest.items.length);
       const source = await fetch(`/api/device/media-url/${encodeURIComponent(item.id)}`, { headers: auth(), cache: "no-store", signal: AbortSignal.timeout(15e3) });
       const location2 = await source.json();
@@ -848,7 +862,8 @@ async function sync(urgent) {
     if (error.name === "QuotaExceededError" && active) staged = null;
     if (!active) {
       $("setup").hidden = false;
-      message(lastError);
+      document.body.classList.remove("saving");
+      show("The menu is not ready yet.", problemText(lastError), "");
     }
     await cleanup().catch(() => {
     });
@@ -861,12 +876,20 @@ async function sync(urgent) {
 function showDownload(fraction) {
   $("download").hidden = false;
   $("downloadBar").style.width = `${Math.round(fraction * 100)}%`;
+  $("downloadPercent").textContent = `${Math.round(fraction * 100)}%`;
+  if (staged) $("downloadLabel").textContent = `${cachedCount} of ${staged.items.length} files`;
+}
+function saving(manifest) {
+  if (active) return;
+  document.body.classList.add("saving");
+  $("pairing").hidden = true;
+  show("Saving the menu on this TV.", "The menu starts by itself when this finishes. Once saved, it keeps playing without internet.", manifest.screenName || "");
 }
 function updateDetails() {
-  $("connection").textContent = `${!navigator.onLine ? "Offline" : revoked ? "Disconnected" : "Online"} · ${status}`;
+  $("connection").textContent = `${!navigator.onLine ? "Offline" : revoked ? "Disconnected" : "Online"} · ${stateWords(status)}`;
   $("diagnosticText").textContent = `Screen: ${(active == null ? void 0 : active.screenName) || "Not connected"}
 Playlist: ${(active == null ? void 0 : active.playlistName) || "None"}
-State: ${status}
+State: ${stateWords(status)}
 Media: ${cachedCount}/${(active == null ? void 0 : active.items.length) || 0} downloaded
 Storage: ${persistent ? "Persistent permission granted" : "Best effort; browser may clear data"}
 Last issue: ${lastError || "None"}
@@ -942,7 +965,7 @@ async function startPairing() {
       const info = await start.json();
       if (!start.ok) throw new Error(info.error || "Pairing is unavailable");
       $("pairCode").textContent = `${info.code.slice(0, 3)}-${info.code.slice(3)}`;
-      message("In your MenuCast dashboard, open Screens, choose Connect screen, and enter this code.");
+      show("Open MenuCast, go to Screens and enter this code.", `The code changes every ${Math.max(1, Math.round(info.expiresIn / 60))} minutes. The first download needs internet, then the menu also plays offline.`, "Connect this TV");
       for (const until = Date.now() + info.expiresIn * 1e3; Date.now() < until; ) {
         await sleep(3e3);
         try {
@@ -950,7 +973,7 @@ async function startPairing() {
           const result = await poll.json();
           if (!poll.ok) throw new Error(result.error || "Pairing check failed");
           if (result.status === "paired") {
-            message("Connected. Downloading your menu…");
+            show("Connected.", "Downloading your menu…");
             localStorage.setItem("menucast-screen-key", result.token);
             location.reload();
             return;
@@ -1007,7 +1030,7 @@ async function boot() {
   }
   $("disconnect").hidden = !token;
   if (!window.isSecureContext || !("serviceWorker" in navigator) || !("caches" in window)) {
-    message("Offline playback needs HTTPS (or localhost) and a browser supporting service workers. Use a supported browser or a packaged webOS player.");
+    show("This browser cannot save the menu.", "Offline playback needs HTTPS (or localhost) and a browser supporting service workers. Use a supported browser or a packaged webOS player.", "");
     $("connect").hidden = true;
     return;
   }
@@ -1100,7 +1123,7 @@ async function boot() {
     await sync();
     await heartbeat();
   } catch (error) {
-    message(`Player could not start: ${error.message}`);
+    show("The player could not start.", `Error: ${error.message}`, "");
   }
 }
 void boot();

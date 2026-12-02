@@ -35,6 +35,18 @@ function get(key) { return new Promise((resolve, reject) => { const tx = db.tran
 function put(key, value) { return new Promise((resolve, reject) => { const tx = db.transaction('state', 'readwrite'); tx.objectStore('state').put(value, key); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error); }); }
 async function digest(buffer) { return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buffer))).map(v => v.toString(16).padStart(2, '0')).join(''); }
 function message(text) { $('message').textContent = text; }
+// What the TV shows on its system screen. Internal states and errors stay in English: the dashboard reads them.
+function show(headline, text, eyebrow) { $('headline').textContent = headline; if (text !== undefined) message(text); if (eyebrow !== undefined) $('eyebrow').textContent = eyebrow; }
+const STATE_WORDS = { 'Outside business hours': 'Outside opening hours', 'Cache incomplete': 'Saved menu incomplete' };
+const stateWords = value => STATE_WORDS[value] || value;
+/** Plain words for the problems a guest might see on the wall, with the technical text kept for Details. */
+function problemText(error) {
+  if (/disconnected in the dashboard/i.test(error)) return 'This TV was disconnected in the console. Open Details and choose Disconnect to connect it again.';
+  if (/No media has been published/i.test(error)) return 'Nothing is published for this TV yet. Publish a playlist from the console.';
+  if (/Not enough local storage/i.test(error)) return 'This TV does not have enough space for the menu. The current menu stays as it is.';
+  if (/Failed to fetch|NetworkError|timed out|aborted/i.test(error)) return 'This TV cannot reach the internet. Check the Wi-Fi: the menu downloads by itself as soon as it is back.';
+  return `Something went wrong: ${error}`;
+}
 function wake() { document.body.classList.remove('quiet'); clearTimeout(quietTimer); quietTimer = setTimeout(() => document.body.classList.add('quiet'), 5000); }
 async function fullscreen() { try { const root = document.documentElement; await (root.requestFullscreen || root.webkitRequestFullscreen).call(root); } catch { lastError = 'Fullscreen requires a button press or browser support.'; } }
 $('fullscreen').onclick = fullscreen;
@@ -45,12 +57,12 @@ $('disconnect').onclick = async () => {
   if (!disarmTimer) { $('disconnect').textContent = 'Press again to remove content'; disarmTimer = setTimeout(disarm, 5000); wake(); return; }
   disarm(); stop(); localStorage.removeItem(KEY); localStorage.removeItem(NEXT_KEY); await put('playlists', null); await put('tokenHash', null); await caches.delete(MEDIA); location.reload();
 };
-$('connect').onsubmit = event => { event.preventDefault(); const value = $('token').value.trim(); if (!/^[a-f0-9]{64}$/.test(value)) { message('Enter the 64-character screen key from your dashboard.'); return; } offerKey(value); location.reload(); };
+$('connect').onsubmit = event => { event.preventDefault(); const value = $('token').value.trim(); if (!/^[a-f0-9]{64}$/.test(value)) { message('Enter the 64-character screen key from the console.'); return; } offerKey(value); location.reload(); };
 ['pointermove','pointerdown','keydown'].forEach(event => window.addEventListener(event, wake));
 ['pointerdown','keydown'].forEach(event => window.addEventListener(event, () => {
   if (!stopped && current?.type === 'video' && video.paused) void video.play().then(() => { clearTimeout(timer); status = 'Playing'; lastError = ''; $('startPlayback').hidden = true; }).catch(() => {});
 }));
-document.addEventListener('fullscreenchange', () => { $('fullscreen').textContent = document.fullscreenElement ? 'Fullscreen active' : 'Enter fullscreen'; });
+document.addEventListener('fullscreenchange', () => { $('fullscreen').textContent = document.fullscreenElement ? 'Fullscreen active' : 'Fullscreen'; });
 $('startPlayback').onclick = () => { video.muted = active?.muted ?? true; void video.play().then(() => { clearTimeout(timer); status = 'Playing'; lastError = ''; $('startPlayback').hidden = true; }).catch(() => {}); };
 function stop() { epoch++; $('startPlayback').hidden = true; stopStrip(); clearTimeout(timer); timer = null; releaseVideo(); hideStills(); current = null; stopped = true; }
 function releaseVideo() { video.pause(); video.removeAttribute('src'); video.load(); video.hidden = true; }
@@ -271,7 +283,7 @@ async function advance() {
     lastError = `Cached file missing: ${item.name}`; status = 'Cache incomplete';
     const nothing = ++misses >= list.length;
     if (nothing) misses = 0;
-    if (nothing && !cachedCount) { $('setup').hidden = false; message('The downloaded content is missing. Connect to the internet to restore it.'); }
+    if (nothing && !cachedCount) { $('setup').hidden = false; show('The saved menu is incomplete.', 'The downloaded content is missing. Connect this TV to the internet and it downloads again by itself.', ''); }
     timer = setTimeout(next, nothing ? 5000 : 0); return;
   }
   misses = 0;
@@ -456,7 +468,7 @@ async function sync(urgent) {
     if (estimate.quota && needed > estimate.quota - (estimate.usage || 0)) throw new Error('Not enough local storage. Current playlist is preserved.');
     cachedCount = manifest.items.length - missing.length;
     for (const item of missing) {
-      message(`Downloading ${cachedCount + 1} of ${manifest.items.length}: ${item.name}`);
+      saving(manifest);
       showDownload(cachedCount / manifest.items.length);
       const source = await fetch(`/api/device/media-url/${encodeURIComponent(item.id)}`, { headers: auth(), cache: 'no-store', signal: AbortSignal.timeout(15000) });
       const location = await source.json(); if (!source.ok) throw new Error(location.error || `Could not locate ${item.name}.`);
@@ -477,15 +489,25 @@ async function sync(urgent) {
     if (staged) { failedVersion = staged.version; retryAt = Date.now() + Math.min(RETRY_MAX, RETRY_FIRST * 2 ** Math.min(failures++, 8)); }
     // Out of space: give the partial download back so current playback keeps its room.
     if (error.name === 'QuotaExceededError' && active) staged = null;
-    if (!active) { $('setup').hidden = false; message(lastError); }
+    if (!active) { $('setup').hidden = false; document.body.classList.remove('saving'); show('The menu is not ready yet.', problemText(lastError), ''); }
     await cleanup().catch(() => {});
   }
   finally { syncing = false; $('download').hidden = true; updateDetails(); }
 }
-function showDownload(fraction) { $('download').hidden = false; $('downloadBar').style.width = `${Math.round(fraction * 100)}%`; }
+function showDownload(fraction) {
+  $('download').hidden = false; $('downloadBar').style.width = `${Math.round(fraction * 100)}%`;
+  $('downloadPercent').textContent = `${Math.round(fraction * 100)}%`;
+  if (staged) $('downloadLabel').textContent = `${cachedCount} of ${staged.items.length} files`;
+}
+// The first download fills the system screen; later updates download quietly behind the menu.
+function saving(manifest) {
+  if (active) return;
+  document.body.classList.add('saving'); $('pairing').hidden = true;
+  show('Saving the menu on this TV.', 'The menu starts by itself when this finishes. Once saved, it keeps playing without internet.', manifest.screenName || '');
+}
 function updateDetails() {
-  $('connection').textContent = `${!navigator.onLine ? 'Offline' : revoked ? 'Disconnected' : 'Online'} · ${status}`;
-  $('diagnosticText').textContent = `Screen: ${active?.screenName || 'Not connected'}\nPlaylist: ${active?.playlistName || 'None'}\nState: ${status}\nMedia: ${cachedCount}/${active?.items.length || 0} downloaded\nStorage: ${persistent ? 'Persistent permission granted' : 'Best effort; browser may clear data'}\nLast issue: ${lastError || 'None'}\nUpdates: ${live ? 'live push connected' : 'checked every 15 seconds'}`;
+  $('connection').textContent = `${!navigator.onLine ? 'Offline' : revoked ? 'Disconnected' : 'Online'} · ${stateWords(status)}`;
+  $('diagnosticText').textContent = `Screen: ${active?.screenName || 'Not connected'}\nPlaylist: ${active?.playlistName || 'None'}\nState: ${stateWords(status)}\nMedia: ${cachedCount}/${active?.items.length || 0} downloaded\nStorage: ${persistent ? 'Persistent permission granted' : 'Best effort; browser may clear data'}\nLast issue: ${lastError || 'None'}\nUpdates: ${live ? 'live push connected' : 'checked every 15 seconds'}`;
 }
 // Supabase Realtime broadcast over the Phoenix socket protocol. It only says "sync now"; polling stays as the safety net.
 async function connectLive() {
@@ -519,13 +541,13 @@ async function startPairing() {
       const start = await fetch('/api/device/pair/start', { method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(15000) });
       const info = await start.json(); if (!start.ok) throw new Error(info.error || 'Pairing is unavailable');
       $('pairCode').textContent = `${info.code.slice(0, 3)}-${info.code.slice(3)}`;
-      message('In your MenuCast dashboard, open Screens, choose Connect screen, and enter this code.');
+      show('Open MenuCast, go to Screens and enter this code.', `The code changes every ${Math.max(1, Math.round(info.expiresIn / 60))} minutes. The first download needs internet, then the menu also plays offline.`, 'Connect this TV');
       for (const until = Date.now() + info.expiresIn * 1000; Date.now() < until;) {
         await sleep(3000);
         try {
           const poll = await fetch('/api/device/pair/poll', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: info.code, secret: info.secret }), cache: 'no-store', signal: AbortSignal.timeout(15000) });
           const result = await poll.json(); if (!poll.ok) throw new Error(result.error || 'Pairing check failed');
-          if (result.status === 'paired') { message('Connected. Downloading your menu…'); localStorage.setItem('menucast-screen-key', result.token); location.reload(); return; }
+          if (result.status === 'paired') { show('Connected.', 'Downloading your menu…'); localStorage.setItem('menucast-screen-key', result.token); location.reload(); return; }
           if (result.status === 'expired') break;
         } catch (error) { message(`Waiting for the connection… (${error.message})`); }
       }
@@ -561,7 +583,7 @@ async function boot() {
   if (location.pathname === '/player') { location.replace('/player/'); return; }
   // Nothing to disconnect until this screen has a key.
   $('disconnect').hidden = !token;
-  if (!window.isSecureContext || !('serviceWorker' in navigator) || !('caches' in window)) { message('Offline playback needs HTTPS (or localhost) and a browser supporting service workers. Use a supported browser or a packaged webOS player.'); $('connect').hidden = true; return; }
+  if (!window.isSecureContext || !('serviceWorker' in navigator) || !('caches' in window)) { show('This browser cannot save the menu.', 'Offline playback needs HTTPS (or localhost) and a browser supporting service workers. Use a supported browser or a packaged webOS player.', ''); $('connect').hidden = true; return; }
   try {
     step('opening the TV storage');
     db = await openDB(); cache = await caches.open(MEDIA);
@@ -598,6 +620,6 @@ async function boot() {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { evaluateSchedule(); void sync(); } });
     updateDetails(); wake();
     await sync(); await heartbeat();
-  } catch (error) { message(`Player could not start: ${error.message}`); }
+  } catch (error) { show('The player could not start.', `Error: ${error.message}`, ''); }
 }
 void boot();

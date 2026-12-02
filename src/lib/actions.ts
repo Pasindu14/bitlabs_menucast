@@ -4,6 +4,7 @@ import type { AppState } from './types';
 import { defaultLayout, FITS, ORIENTATIONS } from './types';
 import { activity, AppError, hash, publishScreen } from './server-store';
 import { restartClashMessage } from './restart';
+import { menuDraftSchema } from './menu';
 
 const id = z.string().min(1).max(100);
 const name = z.string().trim().min(1).max(80);
@@ -21,6 +22,7 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('deleteMedia'), id }),
   z.object({ type: z.literal('saveSchedule'), schedule: z.object({ enabled: z.boolean(), timezone: z.string().refine(value => { try { new Intl.DateTimeFormat('en', { timeZone: value }); return true; } catch { return false; } }, 'Enter a valid IANA timezone.'), days: z.array(hours).length(7), exceptions: z.array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), closed: z.boolean(), open: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), close: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) })).max(100), restart: z.object({ enabled: z.boolean(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) }).optional() }).superRefine((schedule, ctx) => { const message = restartClashMessage(schedule); if (message) ctx.addIssue({ code: 'custom', path: ['restart', 'time'], message }); }) }),
   z.object({ type: z.literal('saveSettings'), name }),
+  z.object({ type: z.literal('saveMenu'), menu: menuDraftSchema }),
 ]);
 export function applyAction(state: AppState, input: z.infer<typeof actionSchema>) {
   const now = new Date().toISOString();
@@ -62,5 +64,11 @@ export function applyAction(state: AppState, input: z.infer<typeof actionSchema>
     }
     case 'saveSchedule': { state.schedule = input.schedule; for (const screen of state.screens) if (screen.manifest) { screen.manifest.schedule = structuredClone(input.schedule); screen.manifest.version = randomUUID(); } activity(state, 'Updated business hours on all screens.'); return {}; }
     case 'saveSettings': { state.settings.name = input.name; activity(state, 'Updated restaurant settings.'); return {}; }
+    case 'saveMenu': {
+      // Once published, the link is printed on QR codes, so it can no longer change.
+      const published = state.menu?.publishedAt;
+      state.menu = { ...input.menu, slug: published ? state.menu!.slug : input.menu.slug, updatedAt: now, publishedAt: published };
+      return {};
+    }
   }
 }

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { adminFetch, selectedRestaurant, selectRestaurant } from '@/lib/admin-client';
 import type { Workspace } from '@/lib/types';
+import { t } from '@/i18n';
 
 export type LoadError = { message: string; status?: number };
 /** What stays on screen while another restaurant loads. */
@@ -15,9 +16,9 @@ export const actionKey = (type: string, id = '') => `${type}:${id}`;
 async function postJson<T>(url: string, body: unknown) {
   let response: Response;
   try { response = await adminFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
-  catch { throw new Error('Could not reach the server. Check your connection and try again.'); }
+  catch { throw new Error(t.common.errors.unreachable); }
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || 'The request could not be completed. Please try again.');
+  if (!response.ok) throw new Error(result.error || t.common.errors.failed);
   return result as T;
 }
 
@@ -40,13 +41,13 @@ export function useWorkspace(onRestaurantGone: () => void) {
       // Switched while loading, or a newer answer already arrived: this one is out of date.
       if (restaurant !== selectedRestaurant() || mine < applied.current) return null;
       if (response.status === 410) { selectRestaurant(''); gone.current(); setWorkspace(null); toast.error(data.error); return load(); }
-      if (!response.ok) { setError({ message: data.error || 'Your workspace could not be loaded.', status: response.status }); return null; }
+      if (!response.ok) { setError({ message: data.error || t.common.errors.notLoaded, status: response.status }); return null; }
       applied.current = mine;
       selectRestaurant(data.restaurantId); setWorkspace(data); setError(null);
       setAccount({ email: data.email, mode: data.mode, restaurants: data.restaurants, restaurantId: data.restaurantId });
       return data as Workspace;
     } catch {
-      if (mine >= applied.current) setError({ message: 'Could not reach the server.' });
+      if (mine >= applied.current) setError({ message: t.common.errors.noServer });
       return null;
     }
   }, []);

@@ -1,0 +1,43 @@
+/** The console frame: sidebar, top bar, search, account. */
+export const shell = {
+  product: 'MenuCast',
+  footer: (live: number, screens: number, check: number) => [screens ? (live === screens ? `Tutti i ${screens} schermi in onda` : `${live} schermi su ${screens} in onda`) : 'Nessuno schermo collegato', check ? `${check} cose da controllare` : 'niente da controllare'].join(' · ') + '.',
+  brandSub: 'Console Bitlabs',
+  groups: { venue: 'Questo locale', account: 'Account' },
+  venuePrefix: 'Locale',
+  nav: {
+    overview: 'Panoramica',
+    venueLabel: 'Locale',
+    screens: 'Schermi',
+    playlists: 'Playlist',
+    media: 'Contenuti',
+    hours: 'Orari',
+    menu: 'Menu',
+    settings: 'Impostazioni',
+    help: 'Aiuto',
+    venues: 'Tutti i locali',
+  },
+  venue: {
+    switch: 'Cambia locale',
+    yours: 'I tuoi locali',
+    manage: 'Gestisci i locali',
+    add: 'Nuovo locale',
+    summary: (screens: number) => `${screens} ${screens === 1 ? 'schermo' : 'schermi'}`,
+  },
+  account: {
+    role: 'Bitlabs · amministratore',
+    local: 'Copia locale di prova',
+    signOut: 'Esci',
+    signIn: 'Accedi',
+    signOutFailed: 'Uscita non riuscita. Riprova.',
+    menu: 'Account',
+  },
+  search: {
+    placeholder: 'Cerca schermi, playlist, file',
+    empty: 'Nessun risultato.',
+    groups: { screens: 'Schermi', playlists: 'Playlist', media: 'Contenuti' },
+    label: 'Cerca',
+  },
+  menu: 'Apri il menu',
+  unsavedHours: 'Orari non salvati',
+};

@@ -1,0 +1,1646 @@
+{
+  "slug": "il-trancio-di-bonola",
+  "since": {
+    "it": "Pizzeria dal 1985",
+    "en": "Pizzeria since 1985"
+  },
+  "tagline": {
+    "it": "La vera pizza al trancio, alta & soffice",
+    "en": "Real pizza by the slice, tall & soft"
+  },
+  "instagram": "il_trancio_di_bonolaa",
+  "sections": [
+    {
+      "id": "tranci",
+      "kind": "tray",
+      "title": {
+        "it": "I nostri tranci",
+        "en": "Our slices"
+      },
+      "sub": {
+        "it": "Freschi ogni giorno",
+        "en": "Fresh every day"
+      }
+    },
+    {
+      "id": "classiche",
+      "kind": "pizzas",
+      "title": {
+        "it": "Pizze classiche",
+        "en": "Classic pizzas"
+      },
+      "sub": {
+        "it": "I grandi classici",
+        "en": "The great classics"
+      }
+    },
+    {
+      "id": "speciali",
+      "kind": "pizzas",
+      "title": {
+        "it": "Pizze speciali",
+        "en": "Special pizzas"
+      },
+      "sub": {
+        "it": "Selezione gourmet",
+        "en": "Gourmet selection"
+      }
+    },
+    {
+      "id": "bibite",
+      "kind": "list",
+      "title": {
+        "it": "Bibite & birre",
+        "en": "Drinks & beers"
+      },
+      "sub": {
+        "it": "Bevande fresche",
+        "en": "Cold drinks"
+      }
+    }
+  ],
+  "items": [
+    {
+      "id": "tra-margherita-trancio-normale",
+      "sectionId": "tranci",
+      "name": {
+        "it": "Margherita"
+      },
+      "size": {
+        "it": "Trancio normale",
+        "en": "Regular slice"
+      },
+      "description": {
+        "it": "Il classico trancio croccante sotto, alto e soffice sopra, condito con pomodoro San Marzano e mozzarella filante.",
+        "en": "The classic slice: crisp underneath, tall and soft on top, with San Marzano tomato and stretchy mozzarella."
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella"
+      ],
+      "price": 600,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "tra-margherita-trancio-abbondante",
+      "sectionId": "tranci",
+      "name": {
+        "it": "Margherita"
+      },
+      "size": {
+        "it": "Trancio abbondante",
+        "en": "Big slice"
+      },
+      "description": {
+        "it": "1 porzione e mezza di pura bontà! La scelta perfetta per chi ha molta fame e vuole godersi il massimo del gusto.",
+        "en": "One and a half portions of pure goodness. The one to pick when you are really hungry."
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella"
+      ],
+      "price": 850,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [
+        "must"
+      ],
+      "portion": 1.5,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "tra-farcita-trancio-abbondante",
+      "sectionId": "tranci",
+      "name": {
+        "it": "Farcita"
+      },
+      "size": {
+        "it": "Trancio abbondante",
+        "en": "Big slice"
+      },
+      "description": {
+        "it": "Componila TU come ti pare! Scegli la base al trancio grande e aggiungi i tuoi ingredienti preferiti.",
+        "en": "Build it your way: take the big slice base and add your favourite toppings."
+      },
+      "ingredients": [],
+      "price": 1000,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [
+        7
+      ],
+      "tags": [
+        "creative"
+      ],
+      "portion": 1.5,
+      "custom": true,
+      "hidden": false
+    },
+    {
+      "id": "cla-cotto",
+      "sectionId": "classiche",
+      "name": {
+        "it": "Cotto"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "cotto"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "cla-cotto-e-funghi",
+      "sectionId": "classiche",
+      "name": {
+        "it": "Cotto e funghi"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "cotto",
+        "funghi"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "cla-crudo",
+      "sectionId": "classiche",
+      "name": {
+        "it": "Crudo"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "crudo"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "cla-napoli",
+      "sectionId": "classiche",
+      "name": {
+        "it": "Napoli"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "acciughe",
+        "origano"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        4,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "cla-ortolana",
+      "sectionId": "classiche",
+      "name": {
+        "it": "Ortolana"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "verdure grigliate",
+        "trevisana"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [
+        "veg"
+      ],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "cla-pugliese",
+      "sectionId": "classiche",
+      "name": {
+        "it": "Pugliese"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "tonno",
+        "cipolle"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        4,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "cla-quattro-stagioni",
+      "sectionId": "classiche",
+      "name": {
+        "it": "Quattro stagioni"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "funghi",
+        "carciofi",
+        "cotto",
+        "olive"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "cla-romana",
+      "sectionId": "classiche",
+      "name": {
+        "it": "Romana"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "acciughe",
+        "olive",
+        "capperi"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        4,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "cla-salame-piccante",
+      "sectionId": "classiche",
+      "name": {
+        "it": "Salame piccante"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "salame piccante"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [
+        "spicy"
+      ],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "cla-salame-e-zola",
+      "sectionId": "classiche",
+      "name": {
+        "it": "Salame e zola"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "salame",
+        "zola"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "cla-speck-e-zola",
+      "sectionId": "classiche",
+      "name": {
+        "it": "Speck e zola"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "speck",
+        "zola"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "cla-wurstel",
+      "sectionId": "classiche",
+      "name": {
+        "it": "Wurstel"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "wurstel"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-alto-adige",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Alto Adige"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "scamorza",
+        "trevisana",
+        "speck"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-alice",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Alice"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "crudo",
+        "pomodorini",
+        "rucola"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-artu",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Artù"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "zola",
+        "salsiccia",
+        "funghi"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-bella",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Bella"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "cotto",
+        "funghi",
+        "zucchine"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-bomba",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Bomba"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "pancetta",
+        "salame",
+        "salsiccia",
+        "wurstel"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [
+        "popular"
+      ],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-bonola",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Bonola"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "salsiccia",
+        "funghi",
+        "carciofini"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-bufala",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Bufala"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "pomodorini",
+        "rucola",
+        "bufala"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-campana",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Campana"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "peperoni",
+        "mozzarella di bufala",
+        "capperi"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-calabrese",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Calabrese"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "salame",
+        "funghi",
+        "peperoncino"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [
+        "spicy"
+      ],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-campagnola",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Campagnola"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "trevisana",
+        "lardo"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-capricciosa",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Capricciosa"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "funghi",
+        "carciofi",
+        "acciughe",
+        "olive"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        4,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-cristina",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Cristina"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "crudo",
+        "rucola",
+        "grana"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-crotone",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Crotone"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "funghi",
+        "scamorza",
+        "spianata"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-cosenza",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Cosenza"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "spianata Calabra",
+        "rucola"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [
+        "spicy"
+      ],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-chicca",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Chicca"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "funghi",
+        "pancetta",
+        "grana"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-deliziosa",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Deliziosa"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "brié",
+        "bresaola",
+        "rucola"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-del-giorno",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Del giorno"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "cotto",
+        "olive",
+        "acciughe"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        4,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-della-casa",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Della casa"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "scamorza",
+        "trevisana"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-estiva",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Estiva"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "bresaola",
+        "bufala",
+        "pomodorini"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-ghiottona",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Ghiottona"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "salame",
+        "funghi",
+        "rucola"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-italia",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Italia"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "bresaola",
+        "grana",
+        "rucola"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-lombarda",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Lombarda"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "salsiccia",
+        "funghi",
+        "grana"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-marcy",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Marcy"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "zola",
+        "salsiccia",
+        "lardo"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-messicana",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Messicana"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "trevisana",
+        "pancetta affumicata"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-montanara",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Montanara"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "trevisana",
+        "scamorza",
+        "salsiccia"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-nduja",
+      "sectionId": "speciali",
+      "name": {
+        "it": "'Nduja"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "zola",
+        "funghi",
+        "'nduja"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [
+        "spicy"
+      ],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-provami",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Provami"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "scamorza",
+        "trevisana",
+        "salame"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-paradiso",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Paradiso"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "trevisana",
+        "zola",
+        "salame"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-parigina",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Parigina"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "briè",
+        "crudo"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-parmigiana",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Parmigiana"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "melanzane",
+        "salsiccia",
+        "grana"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-pasquale",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Pasquale"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "cotto",
+        "zola",
+        "pomodorini"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-quattro-formaggi",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Quattro formaggi"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "brié",
+        "scamorza",
+        "zola"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-rambo",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Rambo"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "peperoni",
+        "cipolle",
+        "tonno"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        4,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-regina",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Regina"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "pomodorini",
+        "salsiccia",
+        "rucola"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-sandrino",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Sandrino"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "scamorza",
+        "cipolle",
+        "spianata"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-saporita",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Saporita"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "zola",
+        "trevisana",
+        "lardo"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-supermax",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Supermax"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "zola",
+        "cipolle",
+        "salame piccante"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-siciliana",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Siciliana"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "salsiccia",
+        "speck"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-tricolori",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Tricolori"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "pomodorini",
+        "rucola",
+        "grana"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-vulcano",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Vulcano"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "zola",
+        "salame",
+        "wurstel"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-vesuvio",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Vesuvio"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "salsiccia",
+        "friarielli"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "spe-walter",
+      "sectionId": "speciali",
+      "name": {
+        "it": "Walter"
+      },
+      "ingredients": [
+        "pomodoro",
+        "mozzarella",
+        "zola",
+        "cotto",
+        "cipolle"
+      ],
+      "price": 750,
+      "allergens": [
+        1,
+        7
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "bib-birra-piccola-alla-spina",
+      "sectionId": "bibite",
+      "name": {
+        "it": "Birra piccola",
+        "en": "Small beer"
+      },
+      "size": {
+        "it": "alla spina",
+        "en": "on tap"
+      },
+      "ingredients": [],
+      "price": 350,
+      "allergens": [
+        1
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "bib-birra-media-alla-spina",
+      "sectionId": "bibite",
+      "name": {
+        "it": "Birra media",
+        "en": "Medium beer"
+      },
+      "size": {
+        "it": "alla spina",
+        "en": "on tap"
+      },
+      "ingredients": [],
+      "price": 450,
+      "allergens": [
+        1
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "bib-birra-33-cl",
+      "sectionId": "bibite",
+      "name": {
+        "it": "Birra",
+        "en": "Beer"
+      },
+      "size": {
+        "it": "33 cl",
+        "en": "33 cl"
+      },
+      "ingredients": [],
+      "price": 350,
+      "allergens": [
+        1
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "bib-birra-ceres-tennent-s",
+      "sectionId": "bibite",
+      "name": {
+        "it": "Birra Ceres, Tennent’s",
+        "en": "Ceres or Tennent’s beer"
+      },
+      "ingredients": [],
+      "price": 400,
+      "allergens": [
+        1
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "bib-birra-moretti-rossa",
+      "sectionId": "bibite",
+      "name": {
+        "it": "Birra Moretti Rossa",
+        "en": "Moretti Rossa beer"
+      },
+      "ingredients": [],
+      "price": 400,
+      "allergens": [
+        1
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "bib-birra-moretti-66-cl",
+      "sectionId": "bibite",
+      "name": {
+        "it": "Birra Moretti",
+        "en": "Moretti beer"
+      },
+      "size": {
+        "it": "66 cl",
+        "en": "66 cl"
+      },
+      "ingredients": [],
+      "price": 500,
+      "allergens": [
+        1
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "bib-bibita-in-lattina",
+      "sectionId": "bibite",
+      "name": {
+        "it": "Bibita in lattina",
+        "en": "Canned soft drink"
+      },
+      "ingredients": [],
+      "price": 250,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "bib-acqua-minerale-gassata-o-natur",
+      "sectionId": "bibite",
+      "name": {
+        "it": "Acqua minerale",
+        "en": "Mineral water"
+      },
+      "size": {
+        "it": "gassata o naturale, ½ l",
+        "en": "sparkling or still, ½ l"
+      },
+      "ingredients": [],
+      "price": 110,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "bib-vino-rosso",
+      "sectionId": "bibite",
+      "name": {
+        "it": "Vino rosso",
+        "en": "Red wine"
+      },
+      "ingredients": [],
+      "price": 350,
+      "allergens": [
+        12
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "bib-vino-bianco",
+      "sectionId": "bibite",
+      "name": {
+        "it": "Vino bianco",
+        "en": "White wine"
+      },
+      "ingredients": [],
+      "price": 350,
+      "allergens": [
+        12
+      ],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    }
+  ]
+}

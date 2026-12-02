@@ -1,0 +1,63 @@
+/** English copy for the login area. Plain English, second person, no technical words. */
+export const login = {
+  /** Bitlabs creates every account; this is where people ask for one. */
+  contactUrl: 'https://bitlabs.it.com',
+  contactSite: 'bitlabs.it.com',
+  signIn: {
+    eyebrow: 'Console · Sign in',
+    title: 'Sign in to MenuCast',
+    subtitle: 'Your venue’s screens, always under control.',
+    action: 'Sign in',
+    leaving: 'Opening the console…',
+    forgot: 'Forgot your password?',
+    failed: 'Couldn’t sign in',
+    wrong: 'Wrong email or password. Check them and try again.',
+  },
+  reset: {
+    eyebrow: 'Console · Password',
+    title: 'Choose a new password',
+    subtitle: 'We’ll email you a link to choose a new one.',
+    action: 'Send the link',
+    sending: 'Sending…',
+    sent: 'Check your email',
+    sentText: 'If the account exists, you’ll get a link to choose a new password.',
+    failed: 'Link not sent',
+    back: 'Back to sign in',
+  },
+  fields: {
+    email: 'Email',
+    emailPlaceholder: 'name@yourvenue.com',
+    password: 'Password',
+    emailInvalid: 'Type a valid email address.',
+    passwordMissing: 'Type your password.',
+    show: 'Show password',
+    hide: 'Hide password',
+  },
+  noAccount: 'No account? Bitlabs sets up sign-in for your venue.',
+  contact: 'Write to Bitlabs',
+  local: 'Open the test copy (only on this computer)',
+  // No year: a clock read would stop the login page from being prerendered.
+  footer: '© Bitlabs',
+  showcase: {
+    eyebrow: 'Digital menus for your venue’s TVs',
+    headline: 'The right menu, on the right screen, at the right time.',
+    label: 'Sample menus on TVs',
+    kitchen: 'Lunch menu on a TV',
+    drinks: 'Drinks menu on a TV',
+    breakfast: 'Breakfast menu on a TV',
+  },
+  /** /account/password, reached from the reset email or from Settings. */
+  password: {
+    eyebrow: 'Account · Password',
+    title: 'Choose a new password',
+    subtitle: 'You’ll use it from now on to sign in to MenuCast.',
+    field: 'New password',
+    rule: (min: number) => `At least ${min} characters.`,
+    tooShort: (min: number) => `Use at least ${min} characters.`,
+    save: 'Save password',
+    saving: 'Saving…',
+    saved: 'Saved. Opening the console…',
+    failed: 'Password not saved',
+    back: 'Back to the console',
+  },
+};
