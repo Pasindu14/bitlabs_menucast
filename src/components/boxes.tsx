@@ -62,7 +62,7 @@ export function Eyebrow({ children, className }: { children: React.ReactNode; cl
 export function Metric({ label, value, total, detail, dot }: { label: React.ReactNode; value: React.ReactNode; total?: React.ReactNode; detail?: React.ReactNode; dot?: React.ReactNode }) {
   return <>
     <Eyebrow className="flex items-center gap-2">{dot}{label}</Eyebrow>
-    <p className="mt-3 text-[34px] font-semibold leading-none tracking-[-0.04em] tnum">{value}{total !== undefined && <span className="ml-1.5 text-base font-medium tracking-normal text-muted-foreground">/ {total}</span>}</p>
+    <p className="mt-3 font-heading text-[34px] font-semibold leading-none tracking-[-0.04em] tnum">{value}{total !== undefined && <span className="ml-1.5 text-base font-medium tracking-normal text-muted-foreground">/ {total}</span>}</p>
     {detail && <p className="mt-2.5 text-[13px] leading-[18px] text-muted-foreground">{detail}</p>}
   </>;
 }

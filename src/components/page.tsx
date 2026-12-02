@@ -10,7 +10,7 @@ export function PageHeader({ title, text, actions, eyebrow, className }: { title
   return <Band first as="header" className={cn('flex flex-wrap items-end justify-between gap-x-6 gap-y-4 pb-7 pt-8 md:pt-10', className)}>
     <div className="min-w-0">
       {eyebrow && <Eyebrow className="mb-3">{eyebrow}</Eyebrow>}
-      <h1 className="text-[30px] font-semibold leading-[1.1] tracking-[-0.035em] text-balance md:text-[36px]">{title}</h1>
+      <h1 className="font-heading text-[30px] font-semibold leading-[1.1] tracking-[-0.035em] text-balance md:text-[36px]">{title}</h1>
       {text && <p className="mt-2.5 max-w-2xl text-[15px] leading-6 text-muted-foreground">{text}</p>}
     </div>
     {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

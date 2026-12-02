@@ -9,9 +9,11 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans-flex);
+  /* Bitlabs Sans (src/fonts/bitlabs-sans): Text for UI and body, Display for headings and big numbers. */
+  --font-sans: var(--font-bitlabs-text);
+  --font-display: var(--font-bitlabs-display);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans-flex);
+  --font-heading: var(--font-bitlabs-display);
 
   /* Neutrals and accent, by name, for places shadcn tokens do not cover. */
   --color-canvas: #F7F7F8;
