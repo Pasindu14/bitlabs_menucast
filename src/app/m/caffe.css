@@ -1,0 +1,137 @@
+/*
+ * Caffetteria menu. Subject: an Italian bar counter. The bold element is the see-through cup drawn for every
+ * coffee, showing its layers, so a guest knows what a marocchino is before ordering. Enamel mint, bar green, espresso, crema.
+ */
+.mc {
+  --mint: #DCEBE2; --mint-2: #CFE2D7; --green: #1E4A3A; --green-2: #2D6150; --espresso: #2E1B12; --ink-2: #5B4A40; --mute: #7D8A82;
+  --crema: #C98B3F; --crema-ink: #8A5719; --milk: #FFFBF2; --line: rgb(30 74 58 / .16);
+  --spring: cubic-bezier(.2, .9, .25, 1); --spring-dur: 520ms; --ease-out: cubic-bezier(.22, .8, .2, 1);
+  --display: var(--mc-display), Georgia, serif; --text: var(--mc-text), system-ui, sans-serif;
+  --bar: 52px; --rail: 58px; --safe-b: env(safe-area-inset-bottom, 0px);
+}
+.mc * { box-sizing: border-box; }
+html:has(.mc) { background: #DCEBE2; scroll-padding-top: 118px; -webkit-tap-highlight-color: transparent; }
+html.mc-locked { overflow: hidden; }
+.mc { color: var(--espresso); font-family: var(--text); -webkit-text-size-adjust: 100%; background: var(--mint); margin: 0 auto; max-width: 540px; min-height: 100dvh; font-size: 16px; line-height: 1.45; padding-bottom: calc(90px + var(--safe-b)); }
+@media (min-width: 560px) { html:has(.mc) { background: #C9DDD1; } .mc { background: var(--mint); box-shadow: 0 30px 80px -40px rgb(30 74 58 / .5); } }
+.mc button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
+.mc :focus-visible { outline: 2.5px solid var(--green); outline-offset: 2px; border-radius: 8px; }
+.mc .tnum { font-variant-numeric: tabular-nums; }
+.mc .cup-svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+/* ---------- Compact bar ---------- */
+.mc .bar { position: fixed; z-index: 30; top: 0; left: 0; right: 0; margin-inline: auto; width: min(100%, 540px); height: var(--bar); display: grid; place-items: center; background: var(--mint);
+  opacity: 0; transform: translateY(-100%); transition: opacity .3s var(--ease-out), transform .45s var(--ease-out); }
+.mc .bar.on { opacity: 1; transform: none; }
+.mc .bar-name { font-family: var(--display); font-size: 21px; color: var(--green); }
+
+/* ---------- Hero: the espresso pours in ---------- */
+.mc .hero { position: relative; padding: 28px 22px 10px; display: grid; grid-template-columns: 1fr; }
+.mc .hero-cup { width: min(70vw, 330px); margin: 6px auto 0; }
+.mc .hero-copy { margin-top: 6px; }
+.mc .name { margin: 0; font-family: var(--display); font-weight: 400; font-size: min(15vw, 74px); line-height: .95; color: var(--green); letter-spacing: -.01em; text-wrap: balance; }
+.mc .tagline { margin: 12px 0 0; font-size: 17px; font-weight: 500; color: var(--ink-2); max-width: 28ch; }
+
+/* ---------- Category rail ---------- */
+.mc .rail { position: sticky; z-index: 20; top: var(--bar); height: var(--rail); margin-top: 18px; background: var(--mint); border-bottom: 1px solid transparent; transition: border-color .3s; }
+.mc .rail.stuck { border-bottom-color: var(--line); }
+.mc .chips { position: relative; display: flex; gap: 2px; height: 100%; align-items: center; padding: 0 14px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.mc .chips::-webkit-scrollbar { display: none; }
+.mc .chip { position: relative; z-index: 1; flex: none; height: 40px; padding: 0 16px; border-radius: 99px; font-size: 15.5px; font-weight: 600; color: var(--green-2); white-space: nowrap; text-align: center; transition: color .3s; }
+.mc .chip[aria-current='true'] { color: var(--milk); }
+.mc .ind { position: absolute; left: 0; top: 9px; height: 40px; width: 0; border-radius: 99px; background: var(--green); transition: transform var(--spring-dur) var(--spring), width var(--spring-dur) var(--spring); }
+
+/* ---------- Sections ---------- */
+.mc .sec { padding: 30px 0 6px; }
+.mc .sec-title { margin: 0 20px 6px; font-family: var(--display); font-weight: 400; font-size: 36px; line-height: 1.05; color: var(--green); }
+.mc .group { margin: 0 14px 14px; padding: 4px 0; background: var(--milk); border-radius: 22px; box-shadow: 0 1px 0 rgb(30 74 58 / .08); }
+.mc .group-title { margin: 0; padding: 14px 18px 2px; font-size: 14px; font-weight: 700; color: var(--crema-ink); }
+.mc .list { list-style: none; margin: 0; padding: 0 18px; }
+.mc .item { display: grid; grid-template-columns: 1fr auto; column-gap: 14px; align-items: center; width: 100%; padding: 12px 0; border-bottom: 1px solid var(--line); min-height: 56px; }
+.mc .list li:last-child .item { border-bottom: 0; }
+.mc .item.has-cup { grid-template-columns: 60px 1fr auto; }
+.mc .item .cup { width: 60px; transition: transform .2s var(--ease-out); }
+.mc .item:active .cup { transform: scale(.92) rotate(-3deg); }
+.mc .item-name { display: block; font-size: 17.5px; font-weight: 700; line-height: 1.2; letter-spacing: -.005em; }
+.mc .item-desc:empty { display: none; }
+.mc .item-desc { display: block; margin-top: 2px; font-size: 14.5px; line-height: 1.35; color: var(--ink-2); }
+.mc .price { align-self: start; padding-top: 1px; font-size: 18px; font-weight: 800; color: var(--espresso); white-space: nowrap; }
+.mc .price small, .mc .s-price small { font-size: .62em; font-weight: 700; margin-right: 2px; color: var(--crema-ink); }
+
+/* ---------- Footer ---------- */
+.mc .foot { padding: 20px 22px 0; color: var(--ink-2); font-size: 14.5px; }
+.mc .foot p { margin: 0 0 10px; }
+.mc .made { margin-top: 18px !important; text-align: center; font-size: 12.5px; color: var(--mute); }
+
+/* ---------- Language switch (thumb zone) ---------- */
+.mc .lang { position: fixed; z-index: 40; right: max(16px, calc(50% - 270px + 16px)); bottom: calc(16px + var(--safe-b)); display: flex; height: 48px; padding: 4px; border-radius: 99px; background: var(--green); box-shadow: 0 14px 30px -12px rgb(30 74 58 / .7); }
+.mc .lang button { position: relative; z-index: 1; width: 44px; border-radius: 99px; font-size: 13px; font-weight: 800; text-align: center; color: rgb(255 251 242 / .7); transition: color .3s; }
+.mc .lang button[aria-pressed='true'] { color: var(--green); }
+.mc .lang-ind { position: absolute; top: 4px; left: 4px; width: 44px; height: 40px; border-radius: 99px; background: var(--milk); transition: transform var(--spring-dur) var(--spring); }
+.mc .lang[data-on='en'] .lang-ind { transform: translateX(44px); }
+
+/* ---------- Sheet ---------- */
+.mc .scrim { position: fixed; z-index: 50; inset: 0; background: rgb(30 40 34 / .45); view-transition-name: mc-scrim; }
+.mc .sheet { position: fixed; z-index: 60; left: 0; right: 0; margin-inline: auto; bottom: 0; width: min(100%, 540px); max-height: 90dvh; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--milk); border-radius: 30px 30px 0 0; box-shadow: 0 -20px 50px -20px rgb(30 40 34 / .5); view-transition-name: mc-sheet; touch-action: none; }
+.mc .scrim[hidden], .mc .sheet[hidden] { display: none; }
+.mc .grab { position: absolute; z-index: 2; top: 0; left: 0; right: 0; height: 26px; display: grid; place-items: center; }
+.mc .grab::before { content: ''; width: 40px; height: 5px; border-radius: 99px; background: rgb(30 74 58 / .25); }
+.mc .sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 22px calc(24px + var(--safe-b)); touch-action: pan-y; }
+.mc .s-cup { margin: 0 -22px; padding: 40px 22px 8px; background: var(--mint); display: grid; place-items: center; }
+.mc .s-cup .cup { width: min(56%, 230px); }
+.mc .s-pad { height: 34px; }
+.mc .s-name { margin: 18px 0 0; font-family: var(--display); font-weight: 400; font-size: 34px; line-height: 1.05; color: var(--green); width: fit-content; }
+.mc .s-price { margin: 6px 0 0; font-size: 26px; font-weight: 800; }
+.mc .s-desc { margin: 10px 0 0; font-size: 17px; color: var(--ink-2); }
+.mc .s-label { margin: 22px 0 10px; font-size: 15px; font-weight: 700; }
+.mc .layers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column-reverse; gap: 6px; }
+.mc .layers li { display: flex; align-items: center; gap: 12px; font-size: 16px; }
+.mc .layers i { flex: none; width: 28px; height: 18px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgb(46 27 18 / .18); }
+.mc .s-close { margin-top: 24px; width: 100%; height: 54px; border-radius: 99px; background: var(--green); color: var(--milk); font-weight: 700; font-size: 16px; text-align: center; }
+
+/* ---------- Motion ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  /* The one big moment: the hero espresso fills, the crema rises, then steam. */
+  .mc .pour .layer { transform-box: fill-box; transform-origin: 50% 100%; animation: fill .9s calc(.25s + var(--i) * .5s) var(--ease-out) both; }
+  .mc .pour .dust { animation: fade .5s calc(1.2s + var(--i) * 40ms) ease both; }
+  .mc .pour .steam path { stroke-dasharray: 40; animation: steam 3.2s calc(1.6s + var(--i) * .5s) ease-in-out infinite both; }
+  .mc .hero-copy > * { animation: rise .8s var(--ease-out) both; }
+  .mc .tagline { animation-delay: .15s !important; }
+  .mc .lang { animation: rise .7s 1s var(--spring) both; }
+  @keyframes fill { from { transform: scaleY(0); } }
+  @keyframes fade { from { opacity: 0; transform: translateY(-4px); } }
+  @keyframes steam { 0% { stroke-dashoffset: 40; opacity: 0; } 30% { opacity: 1; } 100% { stroke-dashoffset: -40; opacity: 0; transform: translateY(-6px); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+  @supports (animation-timeline: view()) {
+    .mc .group { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 40%; }
+  }
+}
+@media (prefers-reduced-motion: reduce) { .mc *, .mc *::before, .mc *::after { transition-duration: 0s !important; animation: none !important; } }
+
+::view-transition-group(mc-title) { animation-duration: var(--spring-dur); animation-timing-function: var(--spring); }
+::view-transition-old(mc-title), ::view-transition-new(mc-title) { height: 100%; object-fit: contain; object-position: left center; }
+::view-transition-new(mc-sheet):only-child { animation: sheet-in var(--spring-dur) var(--spring); }
+::view-transition-old(mc-sheet):only-child { animation: sheet-out .28s cubic-bezier(.4, 0, 1, 1) both; }
+::view-transition-new(mc-scrim):only-child { animation: fade-in .3s ease both; }
+::view-transition-old(mc-scrim):only-child { animation: fade-in .25s ease reverse both; }
+html.mc-vt-still::view-transition-old(root), html.mc-vt-still::view-transition-new(root) { animation: none; }
+html.mc-vt-lang::view-transition-old(root) { animation: lang-out .2s ease both; }
+html.mc-vt-lang::view-transition-new(root) { animation: lang-in .32s .06s var(--ease-out) both; }
+@keyframes sheet-in { from { transform: translateY(100%); } }
+@keyframes sheet-out { to { transform: translateY(100%); } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes lang-out { to { opacity: 0; filter: blur(3px); } }
+@keyframes lang-in { from { opacity: 0; filter: blur(3px); transform: translateY(6px); } }
+
+
+/* App additions: section notes, sizes, allergens in the sheet, the owner's small line above the name. */
+.mc .since { margin: 0 0 6px; font-size: 15px; font-weight: 700; color: var(--crema-ink); }
+.mc .since:empty, .mc .tagline:empty { display: none; }
+.mc .sec-sub { margin: -2px 20px 12px; font-size: 15px; color: var(--ink-2); }
+.mc .s-size { margin: 4px 0 0; color: var(--mute); }
+.mc .s-al { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mc .s-al li { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.mc .s-al li i { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 99px; background: var(--mint); color: var(--green); font-style: normal; font-weight: 800; font-size: 13px; }
+.mc .s-note { margin: 10px 0 0; color: var(--mute); font-size: 14.5px; }
+.mc .foot a { color: var(--green); font-weight: 700; text-decoration: none; }

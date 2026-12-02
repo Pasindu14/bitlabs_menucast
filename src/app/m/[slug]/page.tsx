@@ -1,17 +1,22 @@
 import type { Metadata, Viewport } from 'next';
 import { Suspense } from 'react';
 import Image from 'next/image';
-import { Anybody, Instrument_Sans } from 'next/font/google';
+import { Albert_Sans, Anybody, Instrument_Sans, Shrikhand } from 'next/font/google';
 import '../menu.css';
+import '../caffe.css';
 import { pick, type PublicMenu } from '@/lib/menu';
 import { getPublicMenu } from '@/lib/public-menu';
 import { bodyHtml, buildModel } from '@/components/menu/view';
+import { buildCafe, cafeBody, heroCup } from '@/components/menu/cafe-view';
 import { MenuRuntime } from '@/components/menu/menu-runtime';
 
 // The guest menu a table QR code opens. No login, no console code; the fonts are self-hosted by next/font.
 const display = Anybody({ subsets: ['latin'], axes: ['wdth'], variable: '--mm-display', display: 'swap' });
 const text = Instrument_Sans({ subsets: ['latin'], axes: ['wdth'], variable: '--mm-text', display: 'swap' });
-const fonts = `${display.variable} ${text.variable}`;
+// The café look: an old bar-sign script for names, a plain sans for the rest.
+const cafeDisplay = Shrikhand({ subsets: ['latin'], weight: '400', variable: '--mc-display', display: 'swap' });
+const cafeText = Albert_Sans({ subsets: ['latin'], variable: '--mc-text', display: 'swap' });
+const fonts = `${display.variable} ${text.variable} ${cafeDisplay.variable} ${cafeText.variable}`;
 
 export const viewport: Viewport = { themeColor: '#231F1B', viewportFit: 'cover', width: 'device-width', initialScale: 1 };
 
@@ -45,6 +50,20 @@ async function Menu({ params }: { params: PageProps<'/m/[slug]'>['params'] }) {
     <h1>{menu === 'error' ? 'Menu non disponibile' : 'Menu non trovato'}</h1>
     <p>{menu === 'error' ? 'Riprova tra un momento. · Please try again in a moment.' : 'Questo link non porta a nessun menu. · This link does not lead to a menu.'}</p>
   </div></div>;
+
+  if (menu.style === 'caffe') return <div className={`${fonts} mc`}>
+    <div className="bar" aria-hidden><span className="bar-name">{menu.name}</span></div>
+    <header className="hero">
+      <div className="hero-cup" aria-hidden><span className="cup pour" dangerouslySetInnerHTML={{ __html: heroCup() }}/></div>
+      <div className="hero-copy">
+        <p className="since" data-t="since">{pick(menu.since, 'it')}</p>
+        <h1 className="name">{menu.name}</h1>
+        <p className="tagline" data-t="tagline">{pick(menu.tagline, 'it')}</p>
+      </div>
+    </header>
+    <div className="mc-body" dangerouslySetInnerHTML={{ __html: cafeBody(buildCafe(menu), 'it') }}/>
+    <MenuRuntime menu={menu}/>
+  </div>;
 
   const lines = signLines(menu.name);
   const size = `min(${Math.round(170 / Math.max(6, ...lines.map(l => l.length)))}vw, 92px)`;

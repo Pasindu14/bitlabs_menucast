@@ -72,3 +72,24 @@ test('the slice drawing is stable per dish and draws unknown toppings safely', (
   assert.equal(a, b);
   assert.ok(slice(['"><b>'], { seed: 'y' }).startsWith('<svg') && !slice(['"><b>'], { seed: 'y' }).includes('<b>'));
 });
+
+test('the café menu file is valid and its page draws a cup for every coffee', async () => {
+  const cafeOut = (await build({
+    stdin: { contents: "export { buildCafe, cafeBody, cafeSheet } from './src/components/menu/cafe-view'; export { cup, CUP_KEYS } from './src/components/menu/cups';", resolveDir: root, loader: 'ts' },
+    bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent', alias: { '@': `${root}src` },
+  })).outputFiles[0].text;
+  const { buildCafe, cafeBody, cafeSheet, cup, CUP_KEYS } = await import(`data:text/javascript,${encodeURIComponent(cafeOut)}`);
+  const cafe = menuDraftSchema.parse(JSON.parse(readFileSync(new URL('../docs/menus/uruguay-cafe.json', import.meta.url), 'utf8')));
+  assert.equal(cafe.style, 'caffe');
+  assert.equal(cafe.items.length, 28);
+  assert.equal(cafe.items.find(i => i.name.it === 'Marocchino').price, 170);
+  const model = buildCafe(buildPublicMenu(cafe, 'Uruguay Cafe', 'uruguay-cafe', undefined, '2026-12-02T10:00:00Z'));
+  const html = cafeBody(model, 'en');
+  assert.equal((html.match(/class="group"/g) || []).length, 9); // four coffee groups + one card per other section
+  assert.ok(html.includes('Con il latte') === false && html.includes('With milk'));
+  assert.equal((html.match(/class="cup-svg"/g) || []).length, 16);
+  for (const key of CUP_KEYS) assert.ok(cup(key, { id: key }).startsWith('<svg'));
+  const draft = structuredClone(cafe); draft.items[0].name.it = '<script>x()</script>';
+  const evil = buildCafe(buildPublicMenu(draft, 'X', 'x-y', undefined, '2026-12-02T10:00:00Z'));
+  assert.ok(!cafeBody(evil, 'it').includes('<script>') && !cafeSheet(evil.items[0], 'it').includes('<script>'));
+});

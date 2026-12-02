@@ -12,6 +12,10 @@ export type SectionKind = typeof SECTION_KINDS[number];
 export const TAG_KEYS = ['must', 'popular', 'spicy', 'veg', 'creative'] as const;
 export type TagKey = typeof TAG_KEYS[number];
 export const PORTIONS = [1, 1.5, 2] as const;
+/** The look of the guest page: pizza slices drawn from ingredients, or coffee cups drawn from their layers. */
+export const MENU_STYLES = ['pizzeria', 'caffe'] as const;
+export type MenuStyle = typeof MENU_STYLES[number];
+export const CUP_IDS = ['espresso', 'corretto', 'shakerato', 'shakeratoCorretto', 'crema', 'americano', 'orzo', 'orzoGrande', 'latte', 'macchiato', 'cappuccino', 'marocchino', 'tea', 'chocolate'] as const;
 
 export type MenuSection = { id: string; kind: SectionKind; title: Txt; sub?: Txt };
 export type MenuItem = {
@@ -27,16 +31,18 @@ export type MenuItem = {
   portion: number; custom: boolean;
   /** Sold out today: kept in the draft, left out of the published menu. */
   hidden: boolean;
+  /** Café style: the cup drawing for a drink, and a small heading that groups dishes in a section ("Con il latte"). */
+  cup?: string; group?: Txt;
 };
 export type MenuDraft = {
-  slug: string; since: Txt; tagline: Txt; instagram: string; coverMediaId?: string;
+  style?: MenuStyle; slug: string; since: Txt; tagline: Txt; instagram: string; coverMediaId?: string;
   sections: MenuSection[]; items: MenuItem[]; updatedAt?: string; publishedAt?: string;
 };
 
 /** What guests download: only visible dishes, English ingredients already filled in, no internal ids beyond what the page needs. */
 export type PublicItem = Omit<MenuItem, 'sectionId' | 'hidden' | 'ingredients'> & { ingredients: { it: string[]; en: string[] } };
 export type PublicSection = MenuSection & { items: PublicItem[] };
-export type PublicMenu = { slug: string; name: string; since: Txt; tagline: Txt; instagram: string; cover?: string; sections: PublicSection[]; publishedAt: string };
+export type PublicMenu = { style?: MenuStyle; slug: string; name: string; since: Txt; tagline: Txt; instagram: string; cover?: string; sections: PublicSection[]; publishedAt: string };
 
 export const SLUG = /^[a-z0-9](?:[a-z0-9-]{1,46}[a-z0-9])$/;
 export const slugify = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48).replace(/-+$/, '');
@@ -76,9 +82,11 @@ export const menuItemSchema = z.object({
   allergens: z.array(allergen).max(14), maybe: z.array(allergen).max(14),
   tags: z.array(z.enum(TAG_KEYS)).max(5),
   portion: z.number().refine(value => (PORTIONS as readonly number[]).includes(value), 'Choose a slice size.'), custom: z.boolean(), hidden: z.boolean(),
+  cup: z.enum(CUP_IDS).optional(), group: txt(40, false).optional(),
 });
 export const menuSectionSchema = z.object({ id, kind: z.enum(SECTION_KINDS), title: txt(60), sub: txt(120, false).optional() });
 export const menuDraftSchema = z.object({
+  style: z.enum(MENU_STYLES).optional(),
   slug: z.string().trim().toLowerCase().refine(value => value === '' || SLUG.test(value), 'Use 3–48 lowercase letters, numbers and dashes.'),
   since: txt(60, false), tagline: txt(140, false), instagram: z.string().trim().regex(/^@?[A-Za-z0-9._]{0,30}$/, 'Type the Instagram name without spaces.').transform(value => value.replace(/^@/, '')),
   coverMediaId: z.string().max(100).optional(),
@@ -117,7 +125,7 @@ export function buildPublicMenu(draft: MenuDraft, name: string, slug: string, co
       return { ...item, ingredients: { it: ingredients, en: ingredients.map(ingredientEn) } };
     }),
   })).filter(section => section.items.length);
-  return { slug, name, since: draft.since, tagline: draft.tagline, instagram: draft.instagram, cover, sections, publishedAt };
+  return { style: draft.style ?? 'pizzeria', slug, name, since: draft.since, tagline: draft.tagline, instagram: draft.instagram, cover, sections, publishedAt };
 }
 
 /** Words every visible dish in a section shares, so the page says them once in the section header. */

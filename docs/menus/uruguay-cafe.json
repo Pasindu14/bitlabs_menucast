@@ -1,0 +1,668 @@
+{
+  "style": "caffe",
+  "slug": "uruguay-cafe",
+  "since": {
+    "it": ""
+  },
+  "tagline": {
+    "it": "Dal caffè del mattino all’aperitivo.",
+    "en": "From morning coffee to aperitivo."
+  },
+  "instagram": "",
+  "sections": [
+    {
+      "id": "caffetteria",
+      "kind": "list",
+      "title": {
+        "it": "Caffetteria",
+        "en": "Coffee bar"
+      }
+    },
+    {
+      "id": "colazione",
+      "kind": "list",
+      "title": {
+        "it": "Colazione & dolci",
+        "en": "Breakfast & sweets"
+      }
+    },
+    {
+      "id": "calde",
+      "kind": "list",
+      "title": {
+        "it": "Bevande calde",
+        "en": "Hot drinks"
+      }
+    },
+    {
+      "id": "fresche",
+      "kind": "list",
+      "title": {
+        "it": "Bevande fresche",
+        "en": "Cold drinks"
+      }
+    },
+    {
+      "id": "snack",
+      "kind": "list",
+      "title": {
+        "it": "Snack",
+        "en": "Snacks"
+      }
+    },
+    {
+      "id": "aperitivi",
+      "kind": "list",
+      "title": {
+        "it": "Aperitivi & alcolici",
+        "en": "Aperitifs & drinks"
+      }
+    }
+  ],
+  "items": [
+    {
+      "id": "caff-caffe-espresso",
+      "sectionId": "caffetteria",
+      "name": {
+        "it": "Caffè espresso"
+      },
+      "description": {
+        "it": "Corto e intenso, con la sua crema.",
+        "en": "A short, strong coffee with its crema."
+      },
+      "ingredients": [],
+      "price": 130,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false,
+      "cup": "espresso",
+      "group": {
+        "it": "Espresso",
+        "en": "Espresso"
+      }
+    },
+    {
+      "id": "caff-caffe-decaffeinato",
+      "sectionId": "caffetteria",
+      "name": {
+        "it": "Caffè decaffeinato"
+      },
+      "description": {
+        "it": "L’espresso, senza caffeina.",
+        "en": "Espresso without the caffeine."
+      },
+      "ingredients": [],
+      "price": 140,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false,
+      "cup": "espresso",
+      "group": {
+        "it": "Espresso",
+        "en": "Espresso"
+      }
+    },
+    {
+      "id": "caff-caffe-corretto",
+      "sectionId": "caffetteria",
+      "name": {
+        "it": "Caffè corretto"
+      },
+      "description": {
+        "it": "Espresso con un goccio di liquore.",
+        "en": "Espresso with a dash of liqueur."
+      },
+      "ingredients": [],
+      "price": 170,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false,
+      "cup": "corretto",
+      "group": {
+        "it": "Espresso",
+        "en": "Espresso"
+      }
+    },
+    {
+      "id": "caff-caffe-shakerato",
+      "sectionId": "caffetteria",
+      "name": {
+        "it": "Caffè shakerato"
+      },
+      "description": {
+        "it": "Espresso shakerato con ghiaccio, servito freddo.",
+        "en": "Espresso shaken with ice, served cold."
+      },
+      "ingredients": [],
+      "price": 300,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false,
+      "cup": "shakerato",
+      "group": {
+        "it": "Freddi e lunghi",
+        "en": "Cold and long"
+      }
+    },
+    {
+      "id": "caff-caffe-shakerato-corretto",
+      "sectionId": "caffetteria",
+      "name": {
+        "it": "Caffè shakerato corretto"
+      },
+      "description": {
+        "it": "Lo shakerato con un goccio di liquore.",
+        "en": "A shakerato with a dash of liqueur."
+      },
+      "ingredients": [],
+      "price": 350,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false,
+      "cup": "shakeratoCorretto",
+      "group": {
+        "it": "Freddi e lunghi",
+        "en": "Cold and long"
+      }
+    },
+    {
+      "id": "caff-crema-caffe",
+      "sectionId": "caffetteria",
+      "name": {
+        "it": "Crema caffè"
+      },
+      "description": {
+        "it": "Crema di caffè fredda e montata.",
+        "en": "Cold, whipped coffee cream."
+      },
+      "ingredients": [],
+      "price": 300,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false,
+      "cup": "crema",
+      "group": {
+        "it": "Freddi e lunghi",
+        "en": "Cold and long"
+      }
+    },
+    {
+      "id": "caff-caffe-americano",
+      "sectionId": "caffetteria",
+      "name": {
+        "it": "Caffè americano"
+      },
+      "description": {
+        "it": "Espresso allungato con acqua calda.",
+        "en": "Espresso topped up with hot water."
+      },
+      "ingredients": [],
+      "price": 140,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false,
+      "cup": "americano",
+      "group": {
+        "it": "Freddi e lunghi",
+        "en": "Cold and long"
+      }
+    },
+    {
+      "id": "caff-americano-deca",
+      "sectionId": "caffetteria",
+      "name": {
+        "it": "Americano deca"
+      },
+      "description": {
+        "it": "L’americano, senza caffeina.",
+        "en": "Americano without the caffeine."
+      },
+      "ingredients": [],
+      "price": 160,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false,
+      "cup": "americano",
+      "group": {
+        "it": "Freddi e lunghi",
+        "en": "Cold and long"
+      }
+    },
+    {
+      "id": "caff-orzo-ginseng",
+      "sectionId": "caffetteria",
+      "name": {
+        "it": "Orzo / Ginseng"
+      },
+      "description": {
+        "it": "Orzo (senza caffeina) oppure caffè al ginseng.",
+        "en": "Barley coffee (caffeine-free) or ginseng coffee."
+      },
+      "ingredients": [],
+      "price": 140,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false,
+      "cup": "orzo",
+      "group": {
+        "it": "Orzo e ginseng",
+        "en": "Barley and ginseng"
+      }
+    },
+    {
+      "id": "caff-orzo-ginseng-grande",
+      "sectionId": "caffetteria",
+      "name": {
+        "it": "Orzo / Ginseng grande"
+      },
+      "description": {
+        "it": "Lo stesso, in tazza grande.",
+        "en": "The same, in a large cup."
+      },
+      "ingredients": [],
+      "price": 160,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false,
+      "cup": "orzoGrande",
+      "group": {
+        "it": "Orzo e ginseng",
+        "en": "Barley and ginseng"
+      }
+    },
+    {
+      "id": "caff-latte-bianco",
+      "sectionId": "caffetteria",
+      "name": {
+        "it": "Latte bianco"
+      },
+      "description": {
+        "it": "Latte caldo.",
+        "en": "Hot milk."
+      },
+      "ingredients": [],
+      "price": 170,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false,
+      "cup": "latte",
+      "group": {
+        "it": "Con il latte",
+        "en": "With milk"
+      }
+    },
+    {
+      "id": "caff-latte-macchiato",
+      "sectionId": "caffetteria",
+      "name": {
+        "it": "Latte macchiato"
+      },
+      "description": {
+        "it": "Latte caldo “macchiato” da un espresso.",
+        "en": "Hot milk with a shot of espresso."
+      },
+      "ingredients": [],
+      "price": 190,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false,
+      "cup": "macchiato",
+      "group": {
+        "it": "Con il latte",
+        "en": "With milk"
+      }
+    },
+    {
+      "id": "caff-cappuccino",
+      "sectionId": "caffetteria",
+      "name": {
+        "it": "Cappuccino"
+      },
+      "description": {
+        "it": "Espresso, latte caldo e schiuma.",
+        "en": "Espresso, steamed milk and foam."
+      },
+      "ingredients": [],
+      "price": 170,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false,
+      "cup": "cappuccino",
+      "group": {
+        "it": "Con il latte",
+        "en": "With milk"
+      }
+    },
+    {
+      "id": "caff-marocchino",
+      "sectionId": "caffetteria",
+      "name": {
+        "it": "Marocchino"
+      },
+      "description": {
+        "it": "Cacao, espresso e schiuma di latte in un bicchierino.",
+        "en": "Cocoa, espresso and milk foam in a small glass."
+      },
+      "ingredients": [],
+      "price": 170,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false,
+      "cup": "marocchino",
+      "group": {
+        "it": "Con il latte",
+        "en": "With milk"
+      }
+    },
+    {
+      "id": "cola-brioche-classica",
+      "sectionId": "colazione",
+      "name": {
+        "it": "Brioche classica"
+      },
+      "description": {
+        "it": "La brioche della colazione.",
+        "en": "The classic breakfast croissant."
+      },
+      "ingredients": [],
+      "price": 140,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "cola-brioche-farcite",
+      "sectionId": "colazione",
+      "name": {
+        "it": "Brioche farcite"
+      },
+      "description": {
+        "it": "Brioche con ripieno.",
+        "en": "Filled croissants."
+      },
+      "ingredients": [],
+      "price": 170,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "cola-bombolone-farcito",
+      "sectionId": "colazione",
+      "name": {
+        "it": "Bombolone farcito"
+      },
+      "description": {
+        "it": "Bombolone con ripieno.",
+        "en": "A filled doughnut."
+      },
+      "ingredients": [],
+      "price": 250,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "cald-te-e-tisane",
+      "sectionId": "calde",
+      "name": {
+        "it": "Tè e tisane"
+      },
+      "description": {
+        "it": "Tè e infusi.",
+        "en": "Tea and herbal teas."
+      },
+      "ingredients": [],
+      "price": 300,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false,
+      "cup": "tea"
+    },
+    {
+      "id": "cald-cioccolata-calda",
+      "sectionId": "calde",
+      "name": {
+        "it": "Cioccolata calda"
+      },
+      "description": {
+        "it": "Densa, da gustare calda.",
+        "en": "Thick hot chocolate."
+      },
+      "ingredients": [],
+      "price": 300,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false,
+      "cup": "chocolate"
+    },
+    {
+      "id": "fres-spremuta-fresca",
+      "sectionId": "fresche",
+      "name": {
+        "it": "Spremuta fresca"
+      },
+      "description": {
+        "it": "Spremuta fatta al momento.",
+        "en": "Freshly squeezed juice."
+      },
+      "ingredients": [],
+      "price": 400,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "fres-succo-di-frutta",
+      "sectionId": "fresche",
+      "name": {
+        "it": "Succo di frutta"
+      },
+      "description": {
+        "it": "",
+        "en": "Fruit juice."
+      },
+      "ingredients": [],
+      "price": 300,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "fres-acqua-naturale",
+      "sectionId": "fresche",
+      "name": {
+        "it": "Acqua naturale"
+      },
+      "description": {
+        "it": "",
+        "en": "Still water."
+      },
+      "ingredients": [],
+      "price": 120,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "snac-toast",
+      "sectionId": "snack",
+      "name": {
+        "it": "Toast"
+      },
+      "description": {
+        "it": "Toast caldo.",
+        "en": "A toasted sandwich."
+      },
+      "ingredients": [],
+      "price": 400,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "snac-panini-farciti",
+      "sectionId": "snack",
+      "name": {
+        "it": "Panini farciti"
+      },
+      "description": {
+        "it": "Panini ripieni.",
+        "en": "Filled sandwiches."
+      },
+      "ingredients": [],
+      "price": 550,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "aper-spritz",
+      "sectionId": "aperitivi",
+      "name": {
+        "it": "Spritz"
+      },
+      "description": {
+        "it": "",
+        "en": "The Italian spritz."
+      },
+      "ingredients": [],
+      "price": 700,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "aper-calice-di-vino",
+      "sectionId": "aperitivi",
+      "name": {
+        "it": "Calice di vino"
+      },
+      "description": {
+        "it": "",
+        "en": "A glass of wine."
+      },
+      "ingredients": [],
+      "price": 400,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "aper-spumante",
+      "sectionId": "aperitivi",
+      "name": {
+        "it": "Spumante"
+      },
+      "description": {
+        "it": "Un calice di spumante.",
+        "en": "A glass of sparkling wine."
+      },
+      "ingredients": [],
+      "price": 400,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    },
+    {
+      "id": "aper-amari",
+      "sectionId": "aperitivi",
+      "name": {
+        "it": "Amari"
+      },
+      "description": {
+        "it": "Amari italiani, a fine pasto.",
+        "en": "Italian bitter liqueurs, after a meal."
+      },
+      "ingredients": [],
+      "price": 500,
+      "allergens": [],
+      "maybe": [],
+      "tags": [],
+      "portion": 1,
+      "custom": false,
+      "hidden": false
+    }
+  ]
+}

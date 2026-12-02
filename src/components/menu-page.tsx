@@ -11,13 +11,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { adminFetch, mediaUrl } from '@/lib/admin-client';
-import { ALLERGENS_SHORT, emptyMenu, formatPrice, menuDraftSchema, newItem, slugify, type MenuDraft, type MenuItem, type MenuSection } from '@/lib/menu';
+import { ALLERGENS_SHORT, MENU_STYLES, emptyMenu, formatPrice, menuDraftSchema, newItem, slugify, type MenuDraft, type MenuItem, type MenuSection } from '@/lib/menu';
 import type { AppState } from '@/lib/types';
 import { t } from '@/i18n';
 import { Band, Cell, Cells } from './boxes';
 import { Note, PageHeader } from './page';
 import { FormField } from './form-field';
-import { DishSheet, SectionDialog, SlicePreview, TxtField } from './menu-dish';
+import { CupPreview, DishSheet, SectionDialog, SlicePreview, TxtField } from './menu-dish';
 import { MenuQr, menuLink } from './menu-qr';
 
 const copy = t.menu;
@@ -112,6 +112,12 @@ export function MenuPage({ state, restaurantName, save, saving, refresh }: Props
       </Cell>
       <Cell title={copy.venue.title} className="lg:col-span-2">
         <div className="space-y-5">
+          <FormField label={copy.venue.style} htmlFor="menu-style" hint={copy.venue.styleHint}>
+            <Select value={draft.style ?? 'pizzeria'} onValueChange={value => set({ style: value as MenuDraft['style'] })}>
+              <SelectTrigger id="menu-style" className="h-[34px] w-full"><SelectValue>{copy.venue.styles[draft.style ?? 'pizzeria']}</SelectValue></SelectTrigger>
+              <SelectContent>{MENU_STYLES.map(s => <SelectItem key={s} value={s}>{copy.venue.styles[s]}</SelectItem>)}</SelectContent>
+            </Select>
+          </FormField>
           <TxtField id="menu-since" label={copy.venue.since} placeholder={copy.venue.sincePlaceholder} value={draft.since} onChange={since => set({ since })}/>
           <TxtField id="menu-tagline" label={copy.venue.tagline} placeholder={copy.venue.taglinePlaceholder} value={draft.tagline} onChange={tagline => set({ tagline })}/>
           <div className="grid gap-5 sm:grid-cols-2">
@@ -155,7 +161,7 @@ export function MenuPage({ state, restaurantName, save, saving, refresh }: Props
         {!items.length ? <p className="px-5 py-6 text-sm text-muted-foreground md:px-6">{copy.sections.noDishes}</p> : <ul className="divide-y divide-line">
           {items.map((item, k) => <li key={item.id} className={cn('group flex items-center gap-2 pr-3', item.hidden && 'opacity-55')}>
             <Button variant="ghost" className="h-auto min-w-0 flex-1 justify-start gap-4 rounded-none px-5 py-3 text-left font-normal md:px-6" onClick={() => setEditing({ item, isNew: false })}>
-              {section.kind !== 'list' && <SlicePreview item={item} compact className="w-16 shrink-0"/>}
+              {draft.style === 'caffe' ? item.cup && <CupPreview cup={item.cup} className="w-12 shrink-0"/> : section.kind !== 'list' && <SlicePreview item={item} compact className="w-16 shrink-0"/>}
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-2"><span className="truncate font-medium">{item.name.it || '—'}</span>
                   {item.size?.it && <span className="text-[13px] text-muted-foreground">{item.size.it}</span>}
@@ -174,7 +180,7 @@ export function MenuPage({ state, restaurantName, save, saving, refresh }: Props
       </Band>;
     })}
 
-    {editing && <DishSheet key={editing.item.id} item={editing.item} isNew={editing.isNew} sections={sections} close={() => setEditing(null)} save={saveItem} remove={() => removeItem(editing.item.id)}/>}
+    {editing && <DishSheet key={editing.item.id} item={editing.item} isNew={editing.isNew} sections={sections} style={draft.style ?? 'pizzeria'} close={() => setEditing(null)} save={saveItem} remove={() => removeItem(editing.item.id)}/>}
     {sectionEdit && <SectionDialog section={sectionEdit} dishCount={sectionEdit === 'new' ? 0 : draft.items.filter(i => i.sectionId === sectionEdit.id).length}
       close={() => setSectionEdit(null)} save={saveSection} remove={() => { if (sectionEdit !== 'new') removeSection(sectionEdit.id); }}/>}
     <ImportDialog open={importOpen} close={() => setImportOpen(false)} load={menu => { setDraft({ ...menu, slug: published ? saved.slug : menu.slug, coverMediaId: draft.coverMediaId, publishedAt: saved.publishedAt, updatedAt: saved.updatedAt }); setImportOpen(false); toast.success(copy.toast.imported(menu.items.length)); }}/>
